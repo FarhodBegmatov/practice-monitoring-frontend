@@ -7,13 +7,16 @@ import {
   GraduationCap, 
   ClipboardCheck, 
   LogOut,
-  Loader2
+  Loader2,
+  UserCircle
 } from 'lucide-react';
 
 interface User {
   id: number;
   name: string;
   role: string;
+  avatar: string | null;
+  avatar_url: string | null;
 }
 
 const Layout = () => {
@@ -35,6 +38,13 @@ const Layout = () => {
     fetchUser();
   }, []);
 
+  const getFullUrl = (path: string | null) => {
+    if (!path) return '';
+    if (path.startsWith('http')) return path;
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    return `http://localhost:8000${cleanPath}`;
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     navigate('/login');
@@ -46,6 +56,7 @@ const Layout = () => {
     { name: 'Guruhlar', icon: <Users size={20} />, path: '/groups', roles: ['admin', 'supervisor'] },
     { name: 'Talabalar', icon: <GraduationCap size={20} />, path: '/students', roles: ['admin', 'supervisor'] },
     { name: 'Davomat', icon: <ClipboardCheck size={20} />, path: '/attendance', roles: ['admin', 'supervisor', 'student'] },
+    { name: 'Profil', icon: <UserCircle size={20} />, path: '/profile', roles: ['admin', 'supervisor', 'student'] },
   ];
 
   const filteredMenu = menuItems.filter(item => 
@@ -93,15 +104,24 @@ const Layout = () => {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         <header className="h-16 bg-white shadow-sm flex items-center justify-between px-8 border-b">
-          <div className="text-gray-600 font-medium">
-            Xush kelibsiz, {user?.name || 'Foydalanuvchi'}! 
-            <span className="ml-2 text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded-md uppercase">
-                {user?.role}
-            </span>
+          <div className="text-gray-800 font-black text-lg tracking-tight">
+            {user?.name}
           </div>
-          <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold border border-blue-200">
-            {user?.name?.charAt(0) || 'U'}
-          </div>
+          
+          <Link to="/profile" className="flex items-center gap-3 group">
+            <div className="text-right hidden md:block">
+              <div className="text-[10px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md uppercase font-black tracking-widest inline-block">
+                  {user?.role}
+              </div>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold shadow-lg ring-4 ring-indigo-50 transition-all group-hover:scale-110 active:scale-95 overflow-hidden">
+              {user?.avatar_url ? (
+                <img src={getFullUrl(user.avatar_url)} alt="Avatar" className="w-full h-full object-cover" />
+              ) : (
+                user?.name?.charAt(0) || 'U'
+              )}
+            </div>
+          </Link>
         </header>
 
         <main className="flex-1 overflow-y-auto p-8">

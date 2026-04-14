@@ -3,14 +3,35 @@ import { useNavigate } from 'react-router-dom';
 import * as faceapi from 'face-api.js';
 import api from '../api/axios';
 import { loadModels } from '../faceApi';
-import { Camera, Loader2, CheckCircle2, AlertCircle, Users, RefreshCw } from 'lucide-react';
+import { Camera, Loader2, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 
 interface Student {
   id: number;
   name: string;
   face_descriptor: string | null;
-  group?: { name: string };
+  group?: { 
+    id: number; 
+    name: string;
+    lat: number | null;
+    lng: number | null;
+    radius: number | null;
+  };
 }
+
+const getDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const R = 6371e3; // Earth radius in meters
+  const m1 = lat1 * Math.PI / 180;
+  const m2 = lat2 * Math.PI / 180;
+  const dm = (lat2 - lat1) * Math.PI / 180;
+  const dl = (lon2 - lon1) * Math.PI / 180;
+
+  const a = Math.sin(dm / 2) * Math.sin(dm / 2) +
+            Math.cos(m1) * Math.cos(m2) *
+            Math.sin(dl / 2) * Math.sin(dl / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c;
+};
 
 const Attendance = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -27,6 +48,7 @@ const Attendance = () => {
   const [lastCheckIn, setLastCheckIn] = useState<{ id: number, time: number } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [attendanceType, setAttendanceType] = useState<'arrival' | 'departure'>('arrival');
+  const [isCameraStarted, setIsCameraStarted] = useState(false);
 
   // 1. Ma'lumotlarni va modellarni yuklash
   useEffect(() => {
@@ -73,8 +95,6 @@ const Attendance = () => {
               setFaceMatcher(new faceapi.FaceMatcher(labeledDescriptors, 0.6));
             }
         }
-
-        startVideo();
       } catch (error: any) {
         console.error("Inizializatsiyada xato:", error);
         
@@ -103,11 +123,13 @@ const Attendance = () => {
       .then(stream => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          setIsCameraStarted(true);
         }
       })
       .catch(err => {
         console.error("Kameraga kirishda xato:", err);
         setStatus({ type: 'error', message: "Kameraga ulanib bo'lmadi." });
+        setIsCameraStarted(false);
       });
   };
 
@@ -115,14 +137,16 @@ const Attendance = () => {
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
       stream.getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
     }
+    setIsCameraStarted(false);
   };
 
   // 2. Real-time recognition
   useEffect(() => {
     let interval: any;
 
-    if (isModelsLoaded && videoRef.current && faceMatcher && !loading) {
+    if (isModelsLoaded && videoRef.current && faceMatcher && !loading && isCameraStarted) {
       interval = setInterval(async () => {
         if (isProcessing) return;
 
@@ -153,7 +177,7 @@ const Attendance = () => {
     }
 
     return () => clearInterval(interval);
-  }, [isModelsLoaded, faceMatcher, loading, isProcessing, lastCheckIn, attendanceType]);
+  }, [isModelsLoaded, faceMatcher, loading, isProcessing, lastCheckIn, attendanceType, isCameraStarted]);
 
   const handleAttendance = async (studentId: number) => {
     const student = students.find(s => s.id === studentId);
@@ -162,44 +186,92 @@ const Attendance = () => {
     setIsProcessing(true);
     setStatus({ type: 'info', message: `${student.name} aniqlandi...` });
 
-    try {
-      await api.post('/attendance/face', { 
-        student_id: studentId,
-        type: attendanceType
-      });
-      
-      const typeLabel = attendanceType === 'arrival' ? "Keldi" : "Ketdi";
-      setStatus({ type: 'success', message: `${student.name} - ${typeLabel} qayd etildi!` });
-      setLastCheckIn({ id: studentId, time: Date.now() });
+    // Geolocation tekshiruvi
+    const performAttendance = async () => {
+      try {
+        if (student.group?.lat && student.group?.lng) {
+          setStatus({ type: 'info', message: 'Joylashuv tekshirilmoqda...' });
+          
+          const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: true,
+              timeout: 5000,
+              maximumAge: 0
+            });
+          });
 
-      // Agar talaba bo'lsa, 2 soniyadan so'ng dashboardga yo'naltiramiz
-      const meRes = await api.get('/auth/me');
-      if (meRes.data.data.role.toLowerCase() === 'student') {
+          const distance = getDistance(
+            position.coords.latitude,
+            position.coords.longitude,
+            Number(student.group.lat),
+            Number(student.group.lng)
+          );
+
+          // Masofa 500 metrdan ortiq bo'lsa (yoki guruh radiusi, qaysi biri katta bo'lsa)
+          const allowedRadius = Math.max(500, student.group.radius || 100);
+          
+          if (distance > allowedRadius) {
+            setStatus({ 
+              type: 'error', 
+              message: "Siz belgilangan joyga yetib kelmadingiz" 
+            });
+            setIsProcessing(false);
+            return;
+          }
+        }
+
+        await api.post('/attendance/face', { 
+          student_id: studentId,
+          type: attendanceType
+        });
+        
+        const typeLabel = attendanceType === 'arrival' ? "Keldi" : "Ketdi";
+        setStatus({ type: 'success', message: `${student.name} - ${typeLabel} qayd etildi!` });
+        setLastCheckIn({ id: studentId, time: Date.now() });
+
+        // Agar talaba bo'lsa, 2 soniyadan so'ng dashboardga yo'naltiramiz
+        const meRes = await api.get('/auth/me');
+        if (meRes.data.data.role.toLowerCase() === 'student') {
+          setTimeout(() => {
+            navigate('/dashboard');
+          }, 2000);
+        }
+
         setTimeout(() => {
-          navigate('/dashboard');
-        }, 2000);
-      }
+          setStatus({ type: 'info', message: 'Kameraga qarang...' });
+          setIsProcessing(false);
+        }, 3000);
 
-      setTimeout(() => {
-        setStatus({ type: 'info', message: 'Kameraga qarang...' });
-        setIsProcessing(false);
-      }, 3000);
+      } catch (error: any) {
+        let msg = "Xatolik yuz berdi";
+        
+        if (error.code === 1) { // Geolocation position error
+          msg = "Joylashuvni aniqlashga ruxsat berilmadi";
+        } else if (error.code === 2 || error.code === 3) {
+          msg = "Joylashuvni aniqlab bo'lmadi";
+        } else if (error.response?.status === 400) {
+          msg = error.response.data?.message || "Allaqachon qayd etilgan";
+          setStatus({ type: 'info', message: msg });
+          setLastCheckIn({ id: studentId, time: Date.now() });
+          setTimeout(() => {
+            setStatus({ type: 'info', message: 'Kameraga qarang...' });
+            setIsProcessing(false);
+          }, 3000);
+          return;
+        } else {
+          msg = error.response?.data?.message || msg;
+        }
 
-    } catch (error: any) {
-      if (error.response?.status === 400) {
-          // "Already checked" xatoligini info sifatida ko'rsatamiz (qizil emas)
-          setStatus({ type: 'info', message: error.response.data?.message || "Allaqachon qayd etilgan" });
-          setLastCheckIn({ id: studentId, time: Date.now() }); // Cooldown'ni yangilaymiz
-      } else {
-          const msg = error.response?.data?.message || "Xatolik yuz berdi";
-          setStatus({ type: 'error', message: msg });
+        setStatus({ type: 'error', message: msg });
+        
+        setTimeout(() => {
+          setStatus({ type: 'info', message: 'Kameraga qarang...' });
+          setIsProcessing(false);
+        }, 3000);
       }
-      
-      setTimeout(() => {
-        setStatus({ type: 'info', message: 'Kameraga qarang...' });
-        setIsProcessing(false);
-      }, 3000);
-    }
+    };
+
+    performAttendance();
   };
 
   if (loading) {
@@ -257,9 +329,25 @@ const Attendance = () => {
               ref={videoRef}
               autoPlay
               muted
-              className="w-full h-full object-cover"
+              className={`w-full h-full object-cover ${!isCameraStarted ? 'hidden' : ''}`}
               style={{ transform: 'scaleX(-1)' }}
             />
+
+            {!isCameraStarted && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900 group">
+                <div className="w-24 h-24 bg-white/10 rounded-full flex items-center justify-center mb-6 border border-white/20 group-hover:scale-110 transition-transform">
+                  <Camera size={40} className="text-white/40" />
+                </div>
+                <button
+                  onClick={startVideo}
+                  className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold shadow-xl transition-all active:scale-95 flex items-center gap-2"
+                >
+                  <Camera size={20} />
+                  Kamerani yoqish
+                </button>
+                <p className="mt-4 text-white/40 text-xs font-medium uppercase tracking-widest">Tayyor bo'lsangiz bosing</p>
+              </div>
+            )}
             
             <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center">
               <div className="w-48 h-48 border-4 border-indigo-400/30 rounded-full animate-[pulse_2s_infinite] flex items-center justify-center">
@@ -283,20 +371,27 @@ const Attendance = () => {
           </div>
           
           <div className="flex items-center gap-6">
-            <div className="flex items-center gap-2 bg-indigo-50 text-indigo-700 px-4 py-2 rounded-xl font-medium text-sm">
-              <Users size={16} />
-              <span>{students.length} ta yuz saqlangan</span>
-            </div>
-            <button 
-              onClick={() => {
-                stopVideo();
-                startVideo();
-              }}
-              className="flex items-center gap-2 text-gray-500 hover:text-indigo-600 font-medium transition-colors text-sm"
-            >
-              <RefreshCw size={16} />
-              Kamerani qayta yoqish
-            </button>
+            {isCameraStarted && (
+              <div className="flex items-center gap-4">
+                <button 
+                  onClick={() => {
+                    stopVideo();
+                    startVideo();
+                  }}
+                  className="flex items-center gap-2 text-gray-500 hover:text-indigo-600 font-medium transition-colors text-sm"
+                >
+                  <RefreshCw size={16} />
+                  Qayta yoqish
+                </button>
+                <button 
+                  onClick={stopVideo}
+                  className="flex items-center gap-2 text-red-500 hover:text-red-600 font-medium transition-colors text-sm"
+                >
+                  <AlertCircle size={16} />
+                  Kamerani o'chirish
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

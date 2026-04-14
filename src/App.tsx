@@ -6,6 +6,7 @@ import Students from './pages/Students';
 import Attendance from './pages/Attendance';
 import DailyBoard from './pages/DailyBoard';
 import Tasks from './pages/Tasks';
+import Profile from './pages/Profile';
 
 function App() {
   return (
@@ -21,6 +22,7 @@ function App() {
           <Route path="/students" element={<Students />} />
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/tasks" element={<Tasks />} />
+          <Route path="/profile" element={<Profile />} />
         </Route>
 
 
