@@ -167,7 +167,7 @@ const Tasks = () => {
 
   const getFullUrl = (path: string | null) => {
     if (!path) return '';
-    if (path.startsWith('http')) return path;
+    if (path.startsWith('http') || path.startsWith('data:')) return path;
     const cleanPath = path.startsWith('/') ? path : `/${path}`;
     return `http://localhost:8000${cleanPath}`;
   };

@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
-import { Plus, Edit, Trash2, X, Loader2, MapPin } from 'lucide-react';
+import { Plus, Edit, Trash2, X, Loader2, MapPin, Hash, Target } from 'lucide-react';
+import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import L from 'leaflet';
+
+// Fix Leaflet marker icon
+// @ts-ignore
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+});
 
 // 1. Interfeysni yangilash
 interface Group {
@@ -8,7 +20,18 @@ interface Group {
   name: string;
   supervisor: { id: number; name: string };
   location: { latitude: number; longitude: number; radius: number };
+  total_days: number;
 }
+
+const LocationPicker = ({ lat, lng, onPick }: { lat: number, lng: number, onPick: (lat: number, lng: number) => void }) => {
+  useMapEvents({
+    click(e) {
+      onPick(e.latlng.lat, e.latlng.lng);
+    },
+  });
+
+  return <Marker position={[lat, lng]} />;
+};
 
 const Groups = () => {
   const [groups, setGroups] = useState<Group[]>([]);
@@ -23,7 +46,8 @@ const Groups = () => {
     supervisor_id: '',
     lat: 41.2995,
     lng: 69.2401,
-    radius: 100
+    radius: 100,
+    total_days: 30
   });
 
   const [valErrors, setValErrors] = useState<any>({});
@@ -55,7 +79,8 @@ const Groups = () => {
       supervisor_id: group.supervisor?.id.toString() || '',
       lat: group.location?.latitude || 41.2995,
       lng: group.location?.longitude || 69.2401,
-      radius: group.location?.radius || 100
+      radius: group.location?.radius || 100,
+      total_days: group.total_days || 30
     });
     setIsModalOpen(true);
   };
@@ -63,7 +88,7 @@ const Groups = () => {
   const closeModal = () => {
     setIsModalOpen(false);
     setSelectedId(null);
-    setFormData({ name: '', supervisor_id: '', lat: 41.2995, lng: 69.2401, radius: 100 });
+    setFormData({ name: '', supervisor_id: '', lat: 41.2995, lng: 69.2401, radius: 100, total_days: 30 });
     setValErrors({});
   };
 
@@ -120,12 +145,13 @@ const Groups = () => {
             <tr>
               <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Guruh nomi</th>
               <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-center">Joylashuv</th>
+              <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-center">Davomiyligi</th>
               <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-right">Amallar</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={3} className="py-20 text-center"><Loader2 className="animate-spin inline text-blue-600" /></td></tr>
+              <tr><td colSpan={4} className="py-20 text-center"><Loader2 className="animate-spin inline text-blue-600" /></td></tr>
             ) : groups.length > 0 ? (
               groups.map((group) => (
                 <tr key={group.id} className="border-b hover:bg-gray-50 transition-colors">
@@ -143,6 +169,13 @@ const Groups = () => {
                       <span className="text-xs text-blue-500 font-medium">Radius: {group.location?.radius}m</span>
                     </div>
                   </td>
+                  <td className="px-6 py-4">
+                    <div className="flex justify-center">
+                      <span className="text-sm font-bold text-indigo-600 bg-indigo-50 py-1 px-3 rounded-lg border border-indigo-100 shadow-sm">
+                        {group.total_days} kun
+                      </span>
+                    </div>
+                  </td>
                     <td className="px-6 py-4 text-right space-x-2">
                     <button onClick={() => handleEdit(group)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg">
                       <Edit size={18} />
@@ -156,7 +189,7 @@ const Groups = () => {
             ) : (
               // "Ma'lumot mavjud emas" holati
               <tr>
-                <td colSpan={3} className="py-20 text-center">
+                <td colSpan={4} className="py-20 text-center">
                   <div className="flex flex-col items-center text-gray-400">
                     <div className="bg-gray-50 p-4 rounded-full mb-4"><MapPin size={40} /></div>
                     <p className="text-lg font-medium">Ma'lumot mavjud emas</p>
@@ -171,43 +204,129 @@ const Groups = () => {
 
       {/* Modal o'zgarishsiz qoladi, faqat sarlavha selectedId ga qarab o'zgaradi */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-          <div className="bg-white p-6 rounded-2xl w-full max-w-md shadow-2xl relative">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 backdrop-blur-md">
+          <div className="bg-white p-8 rounded-[3rem] w-full max-w-lg shadow-2xl relative animate-in zoom-in-95 duration-300">
             <button onClick={closeModal} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
                <X size={20} />
             </button>
-            <h2 className="text-xl font-bold mb-4">{selectedId ? 'Guruhni tahrirlash' : 'Yangi guruh qo\'shish'}</h2>
+            <h2 className="text-2xl font-black text-gray-900 mb-6 flex items-center gap-3">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center">
+                <MapPin size={24} />
+              </div>
+              {selectedId ? 'Guruhni tahrirlash' : 'Yangi guruh qo\'shish'}
+            </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Guruh nomi</label>
-                <input 
-                  required
-                  className={`w-full p-2 border rounded mt-1 ${valErrors.name ? 'border-red-500' : 'border-gray-300'}`}
-                  value={formData.name}
-                  onChange={e => setFormData({...formData, name: e.target.value})}
-                />
-                {valErrors.name && <p className="text-red-500 text-xs mt-1">{valErrors.name[0]}</p>}
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Guruh nomi</label>
+                  <input 
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.name ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.name}
+                    onChange={e => setFormData({...formData, name: e.target.value})}
+                    placeholder="Masalan: Web Design 2026"
+                  />
+                  {valErrors.name && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.name[0]}</p>}
+                </div>
+                
+                <div>
+                  <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Mas'ul (Supervisor)</label>
+                  <select 
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.supervisor_id ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.supervisor_id}
+                    onChange={e => setFormData({...formData, supervisor_id: e.target.value})}
+                  >
+                    <option value="">Tanlang...</option>
+                    {Array.isArray(supervisors) && supervisors.map(s => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                  {valErrors.supervisor_id && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.supervisor_id[0]}</p>}
+                </div>
               </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Mas'ul (Supervisor)</label>
-                <select 
-                  required
-                  className={`w-full p-2 border rounded mt-1 ${valErrors.supervisor_id ? 'border-red-500' : 'border-gray-300'}`}
-                  value={formData.supervisor_id}
-                  onChange={e => setFormData({...formData, supervisor_id: e.target.value})}
-                >
-                  <option value="">Tanlang...</option>
-                  {Array.isArray(supervisors) && supervisors.map(s => (
-                    <option key={s.id} value={s.id}>{s.name} (ID: {s.id})</option>
-                  ))}
-                </select>
-                {valErrors.supervisor_id && <p className="text-red-500 text-xs mt-1">{valErrors.supervisor_id[0]}</p>}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-1.5">
+                    <Hash size={12} /> Kenglik (Lat)
+                  </label>
+                  <input 
+                    type="number"
+                    step="any"
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.lat ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.lat}
+                    onChange={e => setFormData({...formData, lat: parseFloat(e.target.value)})}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-1.5">
+                    <Hash size={12} /> Uzunlik (Lng)
+                  </label>
+                  <input 
+                    type="number"
+                    step="any"
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.lng ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.lng}
+                    onChange={e => setFormData({...formData, lng: parseFloat(e.target.value)})}
+                  />
+                </div>
               </div>
-              <div className="flex space-x-2 pt-2">
-                <button type="button" onClick={closeModal} className="flex-1 py-2 bg-gray-100 rounded-lg font-medium">Bekor qilish</button>
-                <button type="submit" className="flex-1 py-2 bg-blue-600 text-white rounded-lg font-medium shadow-lg shadow-blue-200">
-                  {isSubmitting ? <Loader2 className="animate-spin mx-auto" size={20} /> : (selectedId ? 'Yangilash' : 'Saqlash')}
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-1.5">
+                    <Target size={12} /> Radius (metrda)
+                  </label>
+                  <input 
+                    type="number"
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.radius ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.radius}
+                    onChange={e => setFormData({...formData, radius: parseInt(e.target.value)})}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-1.5">
+                    <Target size={12} /> Amaliyot (kun)
+                  </label>
+                  <input 
+                    type="number"
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.total_days ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.total_days}
+                    onChange={e => setFormData({...formData, total_days: parseInt(e.target.value)})}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Xaritadan tanlang</label>
+                <div className="h-[250px] rounded-3xl overflow-hidden border-4 border-gray-50 shadow-inner z-10">
+                  <MapContainer 
+                    center={[formData.lat, formData.lng]} 
+                    zoom={13} 
+                    style={{ height: '100%', width: '100%' }}
+                  >
+                    <TileLayer
+                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      attribution='&copy; OpenStreetMap'
+                    />
+                    <LocationPicker 
+                      lat={formData.lat} 
+                      lng={formData.lng} 
+                      onPick={(lat, lng) => setFormData(prev => ({ ...prev, lat, lng }))} 
+                    />
+                  </MapContainer>
+                </div>
+                <p className="text-[10px] text-gray-400 text-center uppercase font-bold tracking-tighter italic">Xaritani bosing va marker o'zgaradi</p>
+              </div>
+
+              <div className="flex space-x-2 pt-4">
+                <button type="button" onClick={closeModal} className="flex-1 py-4 bg-gray-100 rounded-3xl font-black text-gray-600 hover:bg-gray-200 transition-colors">Bekor qilish</button>
+                <button type="submit" className="flex-1 py-4 bg-blue-600 text-white rounded-3xl font-black shadow-xl shadow-blue-200 hover:bg-blue-700 transition-all active:scale-95">
+                  {isSubmitting ? <Loader2 className="animate-spin mx-auto" size={24} /> : (selectedId ? 'Yangilash' : 'Saqlash')}
                 </button>
               </div>
             </form>
