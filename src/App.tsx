@@ -1,8 +1,11 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import Login from './pages/Login.tsx';
-import Layout from './components/Layout.tsx';
-import Groups from './pages/Groups.tsx';
-import Students from './pages/Students.tsx';
+import Login from './pages/Login';
+import Layout from './components/Layout';
+import Groups from './pages/Groups';
+import Students from './pages/Students';
+import Attendance from './pages/Attendance';
+import DailyBoard from './pages/DailyBoard';
+import Tasks from './pages/Tasks';
 
 function App() {
   return (
@@ -13,10 +16,11 @@ function App() {
         
         {/* Himoyalangan sahifalar (Layout ichida) */}
         <Route element={<Layout />}>
-          <Route path="/dashboard" element={<div className="text-2xl font-semibold">Statistika sahifasi yaqin orada...</div>} />
+          <Route path="/dashboard" element={<DailyBoard />} />
           <Route path="/groups" element={<Groups />} />
           <Route path="/students" element={<Students />} />
-          <Route path="/attendance" element={<div className="text-2xl font-semibold">Davomatni tekshirish</div>} />
+          <Route path="/attendance" element={<Attendance />} />
+          <Route path="/tasks" element={<Tasks />} />
         </Route>
 
 
