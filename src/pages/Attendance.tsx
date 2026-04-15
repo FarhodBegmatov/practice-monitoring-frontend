@@ -51,6 +51,9 @@ const Attendance = () => {
   const [isCameraStarted, setIsCameraStarted] = useState(false);
   const [hasSubmittedTask, setHasSubmittedTask] = useState(false);
   const [departureBlocked, setDepartureBlocked] = useState(false);
+  const [headTurnDetected, setHeadTurnDetected] = useState(false);
+  const [currentMatchedId, setCurrentMatchedId] = useState<number | null>(null);
+  
 
   // 1. Ma'lumotlarni va modellarni yuklash
   useEffect(() => {
@@ -154,6 +157,14 @@ const Attendance = () => {
     setIsCameraStarted(false);
   };
 
+  const calculateHeadYaw = (landmarks: faceapi.FaceLandmarks68) => {
+    const pos = landmarks.positions;
+    // Jaw outline points: 0 (left edge), 16 (right edge). Nose tip: 30.
+    const dLeft = pos[30].x - pos[0].x;
+    const dRight = pos[16].x - pos[30].x;
+    return dLeft / dRight; 
+  };
+
   // 2. Real-time recognition
   useEffect(() => {
     let interval: any;
@@ -169,6 +180,9 @@ const Attendance = () => {
           ).withFaceLandmarks().withFaceDescriptor();
 
           if (detections) {
+            const landmarks = detections.landmarks;
+            const yaw = calculateHeadYaw(landmarks);
+
             const bestMatch = faceMatcher.findBestMatch(detections.descriptor);
             
             if (bestMatch.label !== 'unknown') {
@@ -179,17 +193,36 @@ const Attendance = () => {
                 return;
               }
 
-              handleAttendance(studentId);
+              // Liveness check logic
+              if (currentMatchedId !== studentId) {
+                setCurrentMatchedId(studentId);
+                setHeadTurnDetected(false);
+                setStatus({ type: 'info', message: `${students.find(s => s.id === studentId)?.name} aniqlandi. Boshingizni chapga buring...` });
+              }
+
+              // Detect head turn (In mirrored video, turning head left moves nose towards right edge of image)
+              // Normal yaw is ~0.9 - 1.2. Left turn threshold: yaw > 1.8
+              if (yaw > 1.8) { 
+                setHeadTurnDetected(true);
+                if (currentMatchedId === studentId && !isProcessing) {
+                  handleAttendance(studentId);
+                }
+              }
+            } else {
+              setCurrentMatchedId(null);
+              setHeadTurnDetected(false);
             }
+          } else {
+            setCurrentMatchedId(null);
           }
         } catch (err) {
           console.error("Detection xatosi:", err);
         }
-      }, 1000); 
+      }, 80); // Even faster interval (80ms = 12.5fps)
     }
 
     return () => clearInterval(interval);
-  }, [isModelsLoaded, faceMatcher, loading, isProcessing, lastCheckIn, attendanceType, isCameraStarted]);
+  }, [isModelsLoaded, faceMatcher, loading, isProcessing, lastCheckIn, attendanceType, isCameraStarted, currentMatchedId]);
 
   const handleAttendance = async (studentId: number) => {
     const student = students.find(s => s.id === studentId);
@@ -393,20 +426,31 @@ const Attendance = () => {
               <div className="w-48 h-48 border-4 border-indigo-400/30 rounded-full animate-[pulse_2s_infinite] flex items-center justify-center">
                 <div className="w-40 h-40 border-2 border-white/20 rounded-full"></div>
               </div>
-              <div className="mt-4 px-4 py-1 bg-white/20 backdrop-blur-md rounded-full text-[10px] text-white font-bold uppercase tracking-widest">
-                Face ID Scanner
+              <div className="flex flex-col items-center gap-2 mt-4">
+                <div className="px-4 py-1 bg-white/20 backdrop-blur-md rounded-full text-[10px] text-white font-bold uppercase tracking-widest">
+                  {currentMatchedId ? 'Liveness Check' : 'Face ID Scanner'}
+                </div>
+                {currentMatchedId && (
+                  <div className="flex gap-1">
+                    <div className={`w-2 h-2 rounded-full ${headTurnDetected ? 'bg-green-500' : 'bg-white/30 animate-pulse'}`}></div>
+                    <div className="w-2 h-2 rounded-full bg-white/30"></div>
+                    <div className="w-2 h-2 rounded-full bg-white/30"></div>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 px-5 py-2.5 rounded-2xl backdrop-blur-md shadow-lg flex items-center gap-2.5 transition-colors w-[85%] justify-center ${
+            <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 px-5 py-2.5 rounded-2xl backdrop-blur-md shadow-lg flex items-center gap-2.5 transition-all duration-300 w-[90%] justify-center ${
               status.type === 'success' ? 'bg-green-500/90 text-white' : 
               status.type === 'error' ? 'bg-red-500/90 text-white' : 
+              currentMatchedId ? 'bg-indigo-600/90 text-white scale-105 shadow-indigo-500/50' :
               'bg-black/60 text-white'
             }`}>
               {status.type === 'success' ? <CheckCircle2 size={20} /> : 
                status.type === 'error' ? <AlertCircle size={20} /> : 
-               <Loader2 size={20} className="animate-spin text-white/50" />}
-              <span className="font-bold text-sm tracking-wide truncate">{status.message}</span>
+               currentMatchedId && !headTurnDetected ? <RefreshCw size={18} className="animate-spin" /> :
+               <Loader2 size={20} className="animate-spin text-white/10" />}
+              <span className="font-bold text-sm tracking-wide text-center leading-tight whitespace-normal">{status.message}</span>
             </div>
           </div>
           
