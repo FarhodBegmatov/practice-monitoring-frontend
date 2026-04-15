@@ -49,6 +49,8 @@ const Attendance = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [attendanceType, setAttendanceType] = useState<'arrival' | 'departure'>('arrival');
   const [isCameraStarted, setIsCameraStarted] = useState(false);
+  const [hasSubmittedTask, setHasSubmittedTask] = useState(false);
+  const [departureBlocked, setDepartureBlocked] = useState(false);
 
   // 1. Ma'lumotlarni va modellarni yuklash
   useEffect(() => {
@@ -95,6 +97,16 @@ const Attendance = () => {
               setFaceMatcher(new faceapi.FaceMatcher(labeledDescriptors, 0.6));
             }
         }
+
+        // Bugun topshiriq yuklangan-yuklanmaganligini tekshirish
+        try {
+          const logRes = await api.get('/attendance/today-log');
+          const logs = logRes.data.data || [];
+          setHasSubmittedTask(logs.length > 0);
+        } catch {
+          setHasSubmittedTask(false);
+        }
+
       } catch (error: any) {
         console.error("Inizializatsiyada xato:", error);
         
@@ -182,6 +194,13 @@ const Attendance = () => {
   const handleAttendance = async (studentId: number) => {
     const student = students.find(s => s.id === studentId);
     if (!student) return;
+
+    // "Ketdi" uchun topshiriq yuklanganligini tekshirish
+    if (attendanceType === 'departure' && !hasSubmittedTask) {
+      setStatus({ type: 'error', message: "Ketishdan oldin kamida bitta topshiriq yuklang!" });
+      setTimeout(() => setStatus({ type: 'info', message: 'Kameraga qarang...' }), 3000);
+      return;
+    }
 
     setIsProcessing(true);
     setStatus({ type: 'info', message: `${student.name} aniqlandi...` });
@@ -296,29 +315,50 @@ const Attendance = () => {
           <p className="text-gray-500 mt-1">Skaner orqali talabalarni ro'yxatdan o'tkazish</p>
         </div>
 
-        <div className="flex bg-gray-100 p-1 rounded-2xl w-full md:w-auto">
-          <button
-            onClick={() => setAttendanceType('arrival')}
-            className={`flex-1 md:flex-initial px-6 py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
-              attendanceType === 'arrival' 
-              ? 'bg-white text-indigo-600 shadow-md scale-105' 
-              : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <div className={`w-2 h-2 rounded-full ${attendanceType === 'arrival' ? 'bg-indigo-600 animate-pulse' : 'bg-gray-400'}`}></div>
-            Keldim
-          </button>
-          <button
-            onClick={() => setAttendanceType('departure')}
-            className={`flex-1 md:flex-initial px-6 py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
-              attendanceType === 'departure' 
-              ? 'bg-white text-orange-600 shadow-md scale-105' 
-              : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <div className={`w-2 h-2 rounded-full ${attendanceType === 'departure' ? 'bg-orange-600 animate-pulse' : 'bg-gray-400'}`}></div>
-            Ketdim
-          </button>
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex bg-gray-100 p-1 rounded-2xl w-full md:w-auto">
+            <button
+              onClick={() => { setAttendanceType('arrival'); setDepartureBlocked(false); }}
+              className={`flex-1 md:flex-initial px-6 py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
+                attendanceType === 'arrival' 
+                ? 'bg-white text-indigo-600 shadow-md scale-105' 
+                : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <div className={`w-2 h-2 rounded-full ${attendanceType === 'arrival' ? 'bg-indigo-600 animate-pulse' : 'bg-gray-400'}`}></div>
+              Keldim
+            </button>
+            <button
+              onClick={() => {
+                if (!hasSubmittedTask) {
+                  setDepartureBlocked(true);
+                  return;
+                }
+                setDepartureBlocked(false);
+                setAttendanceType('departure');
+              }}
+              className={`flex-1 md:flex-initial px-6 py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
+                attendanceType === 'departure' 
+                ? 'bg-white text-orange-600 shadow-md scale-105' 
+                : !hasSubmittedTask
+                ? 'text-gray-300 cursor-not-allowed'
+                : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <div className={`w-2 h-2 rounded-full ${attendanceType === 'departure' ? 'bg-orange-600 animate-pulse' : 'bg-gray-400'}`}></div>
+              Ketdim
+            </button>
+          </div>
+          {departureBlocked && (
+            <p className="text-xs text-red-500 font-bold animate-in fade-in slide-in-from-top-1">
+              ⚠️ Ketishdan oldin topshiriq yuklang!
+            </p>
+          )}
+          {!hasSubmittedTask && (
+            <p className="text-[10px] text-gray-400 font-medium">
+              «Ketdim» — topshiriq yuklanganidan keyin faollashadi
+            </p>
+          )}
         </div>
       </div>
 

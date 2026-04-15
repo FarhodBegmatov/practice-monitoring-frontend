@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
-import { Plus, Edit, Trash2, X, Loader2, User, Phone, GraduationCap, Eye, EyeOff, Camera } from 'lucide-react';
+import { Plus, Edit, Trash2, X, Loader2, User, Phone, GraduationCap, Eye, EyeOff, Camera, BarChart2 } from 'lucide-react';
 import FaceCaptureModal from '../components/FaceCaptureModal';
+import StudentStatsModal from '../components/StudentStatsModal';
 
 interface Student {
   id: number;
@@ -40,6 +41,7 @@ const Students = () => {
   const [filterGroup, setFilterGroup] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
+  const [selectedStudentForStats, setSelectedStudentForStats] = useState<Student | null>(null);
 
   const fetchData = async () => {
     try {
@@ -184,7 +186,11 @@ const Students = () => {
               <tr><td colSpan={3} className="py-20 text-center"><Loader2 className="animate-spin inline text-blue-600" /></td></tr>
             ) : filteredStudents.length > 0 ? (
               filteredStudents.map((student) => (
-                <tr key={student.id} className="hover:bg-blue-50/30 transition-colors group">
+                <tr 
+                  key={student.id} 
+                  className="hover:bg-blue-50/50 transition-colors group cursor-pointer"
+                  onClick={() => setSelectedStudentForStats(student)}
+                >
                   <td className="px-6 py-4">
                     <div className="font-semibold text-gray-900">{student.name}</div>
                     <div className="text-xs text-blue-600 font-medium">
@@ -202,10 +208,17 @@ const Students = () => {
                     )}
                   </td>
                   <td className="px-6 py-4 text-right space-x-2">
-                    <button onClick={() => handleEdit(student)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg">
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); setSelectedStudentForStats(student); }} 
+                      className="p-2 text-indigo-500 hover:bg-indigo-50 rounded-lg group-hover:opacity-100 opacity-60 transition-all mr-2"
+                      title="Statistika"
+                    >
+                      <BarChart2 size={18} />
+                    </button>
+                    <button onClick={(e) => { e.stopPropagation(); handleEdit(student); }} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg">
                       <Edit size={18} />
                     </button>
-                    <button onClick={() => deleteStudent(student.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                    <button onClick={(e) => { e.stopPropagation(); deleteStudent(student.id); }} className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
                       <Trash2 size={18} />
                     </button>
                   </td>
@@ -336,6 +349,14 @@ const Students = () => {
         <FaceCaptureModal 
           onClose={() => setIsFaceModalOpen(false)}
           onCapture={(descriptor) => setFormData({ ...formData, face_descriptor: descriptor })}
+        />
+      )}
+
+      {/* Statistika Modal (Drawer) */}
+      {selectedStudentForStats && (
+        <StudentStatsModal 
+          student={selectedStudentForStats} 
+          onClose={() => setSelectedStudentForStats(null)} 
         />
       )}
     </div>

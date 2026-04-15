@@ -72,9 +72,9 @@ const Layout = () => {
   }
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen bg-gray-50 print:block print:h-auto print:bg-white">
       {/* Sidebar */}
-      <div className="w-64 bg-slate-900 text-white flex flex-col">
+      <div className="w-64 bg-slate-900 text-white flex flex-col print:hidden">
         <div className="p-6 text-xl font-bold border-b border-slate-800">
           Practice System
         </div>
@@ -102,8 +102,8 @@ const Layout = () => {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-16 bg-white shadow-sm flex items-center justify-between px-8 border-b">
+      <div className="flex-1 flex flex-col overflow-hidden print:overflow-visible">
+        <header className="h-16 bg-white shadow-sm flex items-center justify-between px-8 border-b print:hidden">
           <div className="text-gray-800 font-black text-lg tracking-tight">
             {user?.name}
           </div>
@@ -124,7 +124,7 @@ const Layout = () => {
           </Link>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-8">
+        <main className="flex-1 overflow-y-auto p-8 print:p-0 print:overflow-visible">
           <Outlet />
         </main>
       </div>
