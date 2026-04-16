@@ -53,6 +53,13 @@ const Attendance = () => {
   const [departureBlocked, setDepartureBlocked] = useState(false);
   const [headTurnDetected, setHeadTurnDetected] = useState(false);
   const [currentMatchedId, setCurrentMatchedId] = useState<number | null>(null);
+  const [livenessState, setLivenessState] = useState<'idle' | 'center' | 'challenge' | 'success'>('idle');
+  
+  // Refs for detection logic (fixes stale closure in setInterval)
+  const livenessStateRef = useRef<'idle' | 'center' | 'challenge' | 'success'>('idle');
+  const stableFramesRef = useRef(0);
+  const challengeActionRef = useRef<'left' | 'right' | null>(null);
+  const currentMatchedIdRef = useRef<number | null>(null);
   
 
   // 1. Ma'lumotlarni va modellarni yuklash
@@ -193,27 +200,77 @@ const Attendance = () => {
                 return;
               }
 
-              // Liveness check logic
-              if (currentMatchedId !== studentId) {
+              // 1. Matched Face Logic (Using Refs)
+              if (currentMatchedIdRef.current !== studentId) {
+                currentMatchedIdRef.current = studentId;
                 setCurrentMatchedId(studentId);
+                
+                livenessStateRef.current = 'center';
+                setLivenessState('center');
+                
+                stableFramesRef.current = 0;
+                
                 setHeadTurnDetected(false);
-                setStatus({ type: 'info', message: `${students.find(s => s.id === studentId)?.name} aniqlandi. Boshingizni chapga buring...` });
+                setStatus({ type: 'info', message: `${students.find(s => s.id === studentId)?.name} aniqlandi. Kameraga tik qarab turing...` });
+                return;
               }
-
-              // Detect head turn (In mirrored video, turning head left moves nose towards right edge of image)
-              // Normal yaw is ~0.9 - 1.2. Left turn threshold: yaw > 1.8
-              if (yaw > 1.8) { 
-                setHeadTurnDetected(true);
-                if (currentMatchedId === studentId && !isProcessing) {
-                  handleAttendance(studentId);
+              
+              // 2. Liveness State Machine (Using Refs)
+              if (livenessStateRef.current === 'center') {
+                // Check for center stability (yaw approx 1.0)
+                if (yaw > 0.85 && yaw < 1.15) {
+                  stableFramesRef.current += 1;
+                  
+                  if (stableFramesRef.current >= 6) { // ~500-600ms
+                    const randomAction = Math.random() > 0.5 ? 'left' : 'right';
+                    challengeActionRef.current = randomAction;
+                    
+                    livenessStateRef.current = 'challenge';
+                    setLivenessState('challenge');
+                    
+                    setStatus({ 
+                        type: 'info', 
+                        message: `Endi boshingizni ${randomAction === 'left' ? 'CHAPGA' : 'O\'NGGA'} buring!` 
+                    });
+                  }
+                } else {
+                  stableFramesRef.current = 0;
+                  setStatus({ type: 'info', message: "Kameraga tik qarab turing..." });
+                }
+              } else if (livenessStateRef.current === 'challenge') {
+                const action = challengeActionRef.current;
+                const isFulfilled = (action === 'left' && yaw > 1.8) || 
+                                   (action === 'right' && yaw < 0.55);
+                
+                if (isFulfilled) {
+                  livenessStateRef.current = 'success';
+                  setLivenessState('success');
+                  
+                  setHeadTurnDetected(true);
+                  if (!isProcessing) {
+                    handleAttendance(studentId);
+                  }
                 }
               }
             } else {
+              currentMatchedIdRef.current = null;
               setCurrentMatchedId(null);
+              
+              livenessStateRef.current = 'idle';
+              setLivenessState('idle');
+              
+              stableFramesRef.current = 0;
+              
               setHeadTurnDetected(false);
             }
           } else {
+            currentMatchedIdRef.current = null;
             setCurrentMatchedId(null);
+            
+            livenessStateRef.current = 'idle';
+            setLivenessState('idle');
+            
+            stableFramesRef.current = 0;
           }
         } catch (err) {
           console.error("Detection xatosi:", err);
@@ -289,10 +346,15 @@ const Attendance = () => {
           }, 2000);
         }
 
-        setTimeout(() => {
-          setStatus({ type: 'info', message: 'Kameraga qarang...' });
-          setIsProcessing(false);
-        }, 3000);
+          setTimeout(() => {
+            setStatus({ type: 'info', message: 'Kameraga qarang...' });
+            setIsProcessing(false);
+            setLivenessState('idle');
+            livenessStateRef.current = 'idle';
+            challengeActionRef.current = null;
+            stableFramesRef.current = 0;
+            currentMatchedIdRef.current = null;
+          }, 3000);
 
       } catch (error: any) {
         let msg = "Xatolik yuz berdi";
@@ -308,6 +370,11 @@ const Attendance = () => {
           setTimeout(() => {
             setStatus({ type: 'info', message: 'Kameraga qarang...' });
             setIsProcessing(false);
+            setLivenessState('idle');
+            livenessStateRef.current = 'idle';
+            challengeActionRef.current = null;
+            stableFramesRef.current = 0;
+            currentMatchedIdRef.current = null;
           }, 3000);
           return;
         } else {
@@ -316,15 +383,20 @@ const Attendance = () => {
 
         setStatus({ type: 'error', message: msg });
         
-        setTimeout(() => {
-          setStatus({ type: 'info', message: 'Kameraga qarang...' });
-          setIsProcessing(false);
-        }, 3000);
-      }
-    };
+          setTimeout(() => {
+            setStatus({ type: 'info', message: 'Kameraga qarang...' });
+            setIsProcessing(false);
+            setLivenessState('idle');
+            livenessStateRef.current = 'idle';
+            challengeActionRef.current = null;
+            stableFramesRef.current = 0;
+            currentMatchedIdRef.current = null;
+          }, 3000);
+        }
+      };
 
-    performAttendance();
-  };
+      performAttendance();
+    };
 
   if (loading) {
     return (
@@ -431,10 +503,13 @@ const Attendance = () => {
                   {currentMatchedId ? 'Liveness Check' : 'Face ID Scanner'}
                 </div>
                 {currentMatchedId && (
-                  <div className="flex gap-1">
-                    <div className={`w-2 h-2 rounded-full ${headTurnDetected ? 'bg-green-500' : 'bg-white/30 animate-pulse'}`}></div>
-                    <div className="w-2 h-2 rounded-full bg-white/30"></div>
-                    <div className="w-2 h-2 rounded-full bg-white/30"></div>
+                  <div className="flex gap-2">
+                    {/* Phase 1: Match */}
+                    <div className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${currentMatchedId ? 'bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.6)]' : 'bg-white/20'}`}></div>
+                    {/* Phase 2: Center/Stable */}
+                    <div className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${livenessState === 'center' ? 'bg-blue-400 animate-pulse' : (livenessState === 'challenge' || livenessState === 'success') ? 'bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.6)]' : 'bg-white/20'}`}></div>
+                    {/* Phase 3: Challenge */}
+                    <div className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${livenessState === 'challenge' ? 'bg-orange-400 animate-pulse' : livenessState === 'success' ? 'bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.6)]' : 'bg-white/20'}`}></div>
                   </div>
                 )}
               </div>
@@ -443,7 +518,9 @@ const Attendance = () => {
             <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 px-5 py-2.5 rounded-2xl backdrop-blur-md shadow-lg flex items-center gap-2.5 transition-all duration-300 w-[90%] justify-center ${
               status.type === 'success' ? 'bg-green-500/90 text-white' : 
               status.type === 'error' ? 'bg-red-500/90 text-white' : 
-              currentMatchedId ? 'bg-indigo-600/90 text-white scale-105 shadow-indigo-500/50' :
+              livenessState === 'challenge' ? 'bg-orange-500/90 text-white scale-105 shadow-orange-500/50' :
+              livenessState === 'center' ? 'bg-indigo-600/90 text-white scale-105 shadow-indigo-500/50' :
+              currentMatchedId ? 'bg-indigo-600/90 text-white' :
               'bg-black/60 text-white'
             }`}>
               {status.type === 'success' ? <CheckCircle2 size={20} /> : 
