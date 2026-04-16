@@ -47,14 +47,14 @@ const Students = () => {
     try {
       setLoading(true);
       // 1. Faqat talabalarni olish (role=student filtri bilan)
-      const studentRes = await api.get('/admin/users?role=student');
+      const studentRes = await api.get('/org-admin/users?role=student');
       const sData = studentRes.data?.data?.users || studentRes.data?.data || [];
-      setStudents(sData);
+      setStudents(Array.isArray(sData) ? sData : []);
 
       // 2. Guruhlar ro'yxatini olish (Select uchun)
       const groupRes = await api.get('/admin/groups');
       const gData = groupRes.data?.data?.groups || groupRes.data?.data || [];
-      setGroups(gData);
+      setGroups(Array.isArray(gData) ? gData : []);
     } catch (error) {
       console.error("Ma'lumot yuklashda xato:", error);
     } finally {
@@ -93,9 +93,9 @@ const Students = () => {
 
     try {
       if (selectedId) {
-        await api.put(`/admin/users/${selectedId}`, formData);
+        await api.put(`/org-admin/users/${selectedId}`, formData);
       } else {
-        await api.post('/admin/users', formData);
+        await api.post('/org-admin/users', formData);
       }
       closeModal();
       fetchData();
@@ -111,7 +111,7 @@ const Students = () => {
   const deleteStudent = async (id: number) => {
     if (!window.confirm("Talabani o'chirib tashlamoqchimisiz?")) return;
     try {
-      await api.delete(`/admin/users/${id}`);
+      await api.delete(`/org-admin/users/${id}`);
       fetchData();
     } catch (error) {
       alert("O'chirishda xatolik yuz berdi.");
@@ -240,7 +240,7 @@ const Students = () => {
               <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600"><X size={24} /></button>
             </div>
             
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
               {/* Ismi */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">F.I.SH</label>
@@ -260,6 +260,7 @@ const Students = () => {
                   type="email" required
                   className={`w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 ${valErrors.email ? 'border-red-500' : 'border-gray-300'}`}
                   value={formData.email}
+                  autoComplete="none"
                   onChange={(e) => setFormData({...formData, email: e.target.value})}
                 />
                 {valErrors.email && <p className="text-red-500 text-xs mt-1">{valErrors.email[0]}</p>}
@@ -289,6 +290,7 @@ const Students = () => {
                     required={!selectedId}
                     className={`w-full p-2 pr-10 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 ${valErrors.password ? 'border-red-500' : 'border-gray-300'}`}
                     value={formData.password}
+                    autoComplete="new-password"
                     onChange={(e) => setFormData({...formData, password: e.target.value})}
                   />
                   <button

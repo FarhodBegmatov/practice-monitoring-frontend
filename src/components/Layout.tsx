@@ -8,7 +8,11 @@ import {
   ClipboardCheck, 
   LogOut,
   Loader2,
-  UserCircle
+  UserCircle,
+  Building2,
+  Network,
+  UserCheck,
+  BarChart3
 } from 'lucide-react';
 
 interface User {
@@ -51,12 +55,16 @@ const Layout = () => {
   };
 
   const menuItems = [
-    { name: 'Monitoring', icon: <LayoutDashboard size={20} />, path: '/dashboard', roles: ['admin', 'supervisor', 'student'] },
+    { name: 'Tashkilotlar', icon: <Building2 size={20} />, path: '/organizations', roles: ['superadmin'] },
+    { name: 'Monitoring', icon: <LayoutDashboard size={20} />, path: '/dashboard', roles: ['superadmin', 'admin', 'supervisor', 'student', 'auditor'] },
+    { name: 'Statistika', icon: <BarChart3 size={20} />, path: '/auditor-stats', roles: ['auditor'] },
+    { name: 'Tuzilma', icon: <Network size={20} />, path: '/structure', roles: ['admin', 'auditor'] },
+    { name: 'Xodimlar', icon: <UserCheck size={20} />, path: '/staff', roles: ['admin'] },
     { name: 'Topshiriqlar', icon: <ClipboardCheck size={20} />, path: '/tasks', roles: ['student'] },
     { name: 'Guruhlar', icon: <Users size={20} />, path: '/groups', roles: ['admin', 'supervisor'] },
     { name: 'Talabalar', icon: <GraduationCap size={20} />, path: '/students', roles: ['admin', 'supervisor'] },
     { name: 'Davomat', icon: <ClipboardCheck size={20} />, path: '/attendance', roles: ['admin', 'supervisor', 'student'] },
-    { name: 'Profil', icon: <UserCircle size={20} />, path: '/profile', roles: ['admin', 'supervisor', 'student'] },
+    { name: 'Profil', icon: <UserCircle size={20} />, path: '/profile', roles: ['admin', 'supervisor', 'student', 'superadmin', 'auditor'] },
   ];
 
   const filteredMenu = menuItems.filter(item => 

@@ -93,7 +93,7 @@ const Attendance = () => {
             }
         } else {
             // Admin yoki Supervisor uchun barcha talabalarni yuklash
-            const res = await api.get('/admin/users?role=student');
+            const res = await api.get('/org-admin/users?role=student');
             const sData = res.data?.data?.users || res.data?.data || [];
             
             sWithFace = sData.filter((s: Student) => s.face_descriptor);
