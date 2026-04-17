@@ -64,6 +64,17 @@ const Organizations = () => {
         }
     };
 
+    const handleDelete = async (id: number) => {
+        if (!window.confirm("Haqiqatdan ham ushbu muassasani o'chirib tashlamoqchimisiz? Barcha foydalanuvchilar va ma'lumotlar ham o'chib ketadi!")) return;
+        try {
+            await api.delete(`/super-admin/organizations/${id}`);
+            fetchOrgs();
+        } catch (error) {
+            console.error(error);
+            alert("O'chirishda xatolik yuz berdi.");
+        }
+    };
+
     if (loading) return <div className="flex justify-center p-12"><Loader2 className="animate-spin text-indigo-600" size={40} /></div>;
 
     return (

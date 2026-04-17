@@ -11,6 +11,7 @@ import Organizations from './pages/Organizations';
 import Structure from './pages/Structure';
 import AuditorStats from './pages/AuditorStats';
 import Staff from './pages/Staff';
+import SuperAdminStats from './pages/SuperAdminStats';
 
 function App() {
   return (
@@ -30,6 +31,7 @@ function App() {
           
           {/* New RBAC Routes */}
           <Route path="/organizations" element={<Organizations />} />
+          <Route path="/superadmin-dashboard" element={<SuperAdminStats />} />
           <Route path="/structure" element={<Structure />} />
           <Route path="/auditor-stats" element={<AuditorStats />} />
           <Route path="/staff" element={<Staff />} />

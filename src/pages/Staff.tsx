@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/axios';
-import { UserCheck, Plus, Trash2, Mail, Phone, Loader2, Edit, Eye, EyeOff } from 'lucide-react';
+import { UserCheck, Plus, Trash2, Mail, Phone, Loader2, Edit, Eye, EyeOff, Users, PieChart } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 const Staff = () => {
     const [staff, setStaff] = useState<any[]>([]);
@@ -17,6 +18,14 @@ const Staff = () => {
     const [showPassword, setShowPassword] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterRole, setFilterRole] = useState('');
+    
+    // Guruhlar ro'yxati (Modal)
+    const [showGroupsModal, setShowGroupsModal] = useState(false);
+    const [selectedStaffGroups, setSelectedStaffGroups] = useState<any[]>([]);
+    const [groupsLoading, setGroupsLoading] = useState(false);
+    const [selectedStaffName, setSelectedStaffName] = useState('');
+    
+    const navigate = useNavigate();
 
     useEffect(() => {
         fetchStaff();
@@ -66,6 +75,20 @@ const Staff = () => {
             fetchStaff();
         } catch (error) {
             console.error(error);
+        }
+    };
+
+    const handleViewGroups = async (member: any) => {
+        setSelectedStaffName(member.name);
+        setShowGroupsModal(true);
+        setGroupsLoading(true);
+        try {
+            const res = await api.get(`/org-admin/statistics/users/${member.id}/groups`);
+            setSelectedStaffGroups(res.data.data || []);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setGroupsLoading(false);
         }
     };
 
@@ -169,6 +192,15 @@ const Staff = () => {
                                     </div>
                                 </td>
                                 <td className="px-6 py-4 text-right space-x-2">
+                                    {member.role === 'supervisor' && (
+                                        <button 
+                                            onClick={() => handleViewGroups(member)}
+                                            className="text-green-500 hover:text-green-600 p-2 hover:bg-green-50 rounded-lg transition-colors font-bold text-xs inline-flex items-center gap-1"
+                                            title="Guruhlar"
+                                        >
+                                            <Users size={16} /> Guruhlar
+                                        </button>
+                                    )}
                                     <button 
                                         onClick={() => handleEdit(member)}
                                         className="text-blue-400 hover:text-blue-600 p-2 hover:bg-blue-50 rounded-lg transition-colors"
@@ -273,6 +305,72 @@ const Staff = () => {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {showGroupsModal && (
+                <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+                    <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh]">
+                        <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 rounded-t-3xl">
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800">
+                                    {selectedStaffName}ning guruhlari
+                                </h2>
+                                <p className="text-sm text-gray-500 mt-1">Ushbu amaliyot rahbariga biriktirilgan guruhlar</p>
+                            </div>
+                            <button onClick={() => setShowGroupsModal(false)} className="text-gray-400 hover:text-gray-600 font-bold bg-white px-4 py-2 rounded-xl shadow-sm border border-gray-200">
+                                Yopish
+                            </button>
+                        </div>
+                        
+                        <div className="p-6 overflow-y-auto">
+                            {groupsLoading ? (
+                                <div className="flex justify-center p-12"><Loader2 className="animate-spin text-indigo-600" size={40} /></div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {selectedStaffGroups.map((group: any) => (
+                                        <div key={group.id} 
+                                             className="flex items-center justify-between p-5 rounded-2xl border border-gray-100 hover:border-indigo-100 hover:bg-indigo-50/30 transition-all group cursor-pointer"
+                                             onClick={() => navigate(`/dashboard?group=${group.id}`)}>
+                                            <div className="flex items-center gap-4">
+                                                <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center">
+                                                    <Users size={24} />
+                                                </div>
+                                                <div>
+                                                    <h3 className="font-black text-gray-900 text-lg group-hover:text-indigo-700 transition-colors uppercase">{group.name}</h3>
+                                                    <p className="text-xs font-bold text-gray-500 mt-1">
+                                                        {group.students_count} ta talaba
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            
+                                            <div className="flex items-center gap-6">
+                                                <div className="text-right">
+                                                    <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Davomat</div>
+                                                    <div className={`font-black text-lg ${
+                                                        group.attendance_percentage >= 80 ? 'text-green-500' :
+                                                        group.attendance_percentage >= 50 ? 'text-orange-500' :
+                                                        'text-red-500'
+                                                    }`}>
+                                                        {group.attendance_percentage}%
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-2 text-sm font-bold text-indigo-600 bg-indigo-50 px-4 py-2 rounded-xl group-hover:bg-indigo-600 group-hover:text-white transition-all">
+                                                    <PieChart size={16} /> Statistika
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {selectedStaffGroups.length === 0 && (
+                                        <div className="text-center p-12 bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
+                                            <Users size={48} className="mx-auto text-gray-300 mb-4" />
+                                            <p className="text-gray-500 font-medium">Ushbu rahbariga qaratilgan guruhlar tizimda mavjud emas.</p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

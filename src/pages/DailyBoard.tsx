@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import { 
   Users, 
@@ -13,7 +14,12 @@ import {
   Printer,
   Download,
   Share2,
-  Copy
+  Copy,
+  School,
+  Network,
+  ArrowLeft,
+  ChevronRight,
+  Loader2
 } from 'lucide-react';
 
 interface ActivityLogSummary {
@@ -63,12 +69,33 @@ const DailyBoard = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [activeTab, setActiveTab] = useState<'daily' | 'overall'>('daily');
+  const [orgStats, setOrgStats] = useState<any>(null);
+  const [userRole, setUserRole] = useState<string>('');
+  const [drillLevel, setDrillLevel] = useState<'faculties' | 'departments' | 'groups'>('faculties');
+  const [drillData, setDrillData] = useState<any[]>([]);
+  const [drillBreadcrumbs, setDrillBreadcrumbs] = useState<any[]>([
+    { level: 'faculties', id: null, name: 'Facultetlar' }
+  ]);
+  const [drillLoading, setDrillLoading] = useState(false);
+  const [searchParams] = useSearchParams();
+
+  const queryGroup = searchParams.get('group');
+  const isStandardView = userRole !== 'admin' || !!queryGroup;
+  const isAdminView = userRole === 'admin' && !queryGroup;
 
   useEffect(() => {
     const fetchGroups = async () => {
       try {
         const meRes = await api.get('/auth/me');
         const user = meRes.data.data;
+        setUserRole(user.role.toLowerCase());
+        
+        if (user.role.toLowerCase() === 'admin') {
+          try {
+            const orgRes = await api.get('/org-admin/statistics/overview');
+            setOrgStats(orgRes.data.data);
+          } catch (e) { console.error(e); }
+        }
 
         if (user.role.toLowerCase() === 'student') {
           setSelectedGroupId(user.group_id);
@@ -77,7 +104,9 @@ const DailyBoard = () => {
           const res = await api.get('/admin/groups');
           const gData = res.data?.data?.groups || res.data?.data || [];
           setGroups(gData);
-          if (gData.length > 0) {
+          if (queryGroup) {
+            setSelectedGroupId(Number(queryGroup));
+          } else if (gData.length > 0) {
             setSelectedGroupId(gData[0].id);
           }
         }
@@ -87,6 +116,45 @@ const DailyBoard = () => {
     };
     fetchGroups();
   }, []);
+
+  const fetchDrillData = async () => {
+    if (userRole !== 'admin') return;
+    setDrillLoading(true);
+    try {
+      let url = '';
+      const current = drillBreadcrumbs[drillBreadcrumbs.length - 1];
+      if (drillLevel === 'faculties') {
+        url = '/org-admin/statistics/faculties';
+      } else if (drillLevel === 'departments' && current.id) {
+        url = `/org-admin/statistics/faculties/${current.id}/departments`;
+      } else if (drillLevel === 'groups' && current.id) {
+        url = `/org-admin/statistics/departments/${current.id}/groups`;
+      }
+
+      if (url) {
+        const res = await api.get(url);
+        setDrillData(res.data.data);
+      }
+    } catch (e) { console.error(e); }
+    finally { setDrillLoading(false); }
+  };
+
+  useEffect(() => {
+    if (userRole === 'admin') {
+      fetchDrillData();
+    }
+  }, [userRole, drillLevel, drillBreadcrumbs]);
+
+  const handleDrillDown = (item: any, nextLevel: 'faculties' | 'departments' | 'groups') => {
+    setDrillBreadcrumbs([...drillBreadcrumbs, { level: nextLevel, id: item.id, name: item.name }]);
+    setDrillLevel(nextLevel);
+  };
+
+  const handleBreadcrumbClick = (index: number) => {
+    const newBC = drillBreadcrumbs.slice(0, index + 1);
+    setDrillBreadcrumbs(newBC);
+    setDrillLevel(newBC[index].level);
+  };
 
   const fetchBoardData = async () => {
     if (!selectedGroupId) return;
@@ -229,32 +297,79 @@ const DailyBoard = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-4 w-full md:w-auto print:hidden">
-          <select 
-            className="px-4 py-2.5 bg-white border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium min-w-[200px]"
-            value={selectedGroupId || ''}
-            onChange={(e) => setSelectedGroupId(Number(e.target.value))}
-          >
-            {groups.map(g => (
-              <option key={g.id} value={g.id}>{g.name}</option>
-            ))}
-          </select>
+          {userRole !== 'admin' && (
+            <select 
+              className="px-4 py-2.5 bg-white border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium min-w-[200px]"
+              value={selectedGroupId || ''}
+              onChange={(e) => setSelectedGroupId(Number(e.target.value))}
+            >
+              {groups.map(g => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </select>
+          )}
 
           <button 
-            onClick={() => setAutoRefresh(!autoRefresh)}
+            onClick={() => {
+              if (userRole === 'admin') fetchDrillData();
+              else setAutoRefresh(!autoRefresh);
+            }}
             className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm ${
               autoRefresh 
               ? 'bg-green-50 text-green-600' 
               : 'bg-gray-50 text-gray-500'
             }`}
           >
-            <RefreshCw size={18} className={autoRefresh ? 'animate-spin' : ''} />
-            {autoRefresh ? "Auto" : "Manual"}
+            <RefreshCw size={18} className={(autoRefresh || drillLoading) ? 'animate-spin' : ''} />
+            {userRole === 'admin' ? "Yangilash" : (autoRefresh ? "Auto" : "Manual")}
           </button>
         </div>
       </div>
 
+      {/* Admin Summary Cards */}
+      {userRole === 'admin' && orgStats && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in slide-in-from-top-4 duration-700">
+           <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex items-center gap-5">
+              <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center shrink-0">
+                <School size={28} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-500 uppercase tracking-wider">Fakultetlar</p>
+                <p className="text-2xl font-black text-gray-900">{orgStats.faculties_count} ta</p>
+              </div>
+           </div>
+           <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex items-center gap-5">
+              <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shrink-0">
+                <Network size={28} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-500 uppercase tracking-wider">Kafedralar</p>
+                <p className="text-2xl font-black text-gray-900">{orgStats.departments_count} ta</p>
+              </div>
+           </div>
+           <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex items-center gap-5">
+              <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0">
+                <Users size={28} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-500 uppercase tracking-wider">Jami Talabalar</p>
+                <p className="text-2xl font-black text-gray-900">{orgStats.students_count} nafar</p>
+              </div>
+           </div>
+           <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex items-center gap-5">
+              <div className="w-14 h-14 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center shrink-0">
+                <TrendingUp size={28} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-500 uppercase tracking-wider">O'rtacha Davomat</p>
+                <p className="text-2xl font-black text-gray-900">{orgStats.attendance_percentage}%</p>
+              </div>
+           </div>
+        </div>
+      )}
+
       {/* Umumiy Statistika */}
-      {overall && (
+      {isStandardView && !['admin', 'supervisor'].includes(userRole) && overall && (
         <div className="mb-8 print:hidden">
           <h2 className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-4 ml-1">Umumiy Statistika (Amaliyot davomida)</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -291,7 +406,8 @@ const DailyBoard = () => {
       )}
 
       {/* Kunlik Stats Cards */}
-      <div className="mb-8 print:hidden">
+      {isStandardView && (
+        <div className="mb-8 print:hidden">
         <h2 className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-4 ml-1">Bugungi Holat</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex items-center gap-5">
@@ -323,235 +439,266 @@ const DailyBoard = () => {
           </div>
         </div>
       </div>
+      )}
 
-      <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden print:border-none print:shadow-none print:rounded-none">
-        <div className="p-6 border-b border-gray-50 flex flex-col md:flex-row gap-4 md:items-center justify-between bg-gray-50/30 print:hidden">
-          <div className="flex items-center bg-gray-100 p-1 rounded-xl w-max">
-            <button
-              onClick={() => setActiveTab('daily')}
-              className={`px-6 py-2 text-sm font-bold rounded-lg transition-all ${activeTab === 'daily' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500'}`}
-            >
-              Bugungi monitoring
-            </button>
-            <button
-              onClick={() => setActiveTab('overall')}
-              className={`px-6 py-2 text-sm font-bold rounded-lg transition-all ${activeTab === 'overall' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500'}`}
-            >
-              Umumiy jadval
-            </button>
+      {/* Hierarchical Board for Admin */}
+      {isAdminView && (
+        <div className="space-y-6">
+          <nav className="flex items-center gap-2 text-sm font-medium text-gray-500 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
+            {drillBreadcrumbs.map((bc, i) => (
+              <div key={i} className="flex items-center gap-2">
+                {i > 0 && <ChevronRight size={14} />}
+                <button 
+                  onClick={() => handleBreadcrumbClick(i)}
+                  className={`hover:text-blue-600 transition-colors ${i === drillBreadcrumbs.length - 1 ? 'text-blue-600 font-bold' : ''}`}
+                >
+                  {bc.name}
+                </button>
+              </div>
+            ))}
+          </nav>
+
+          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+             <div className="p-6 border-b border-gray-50 bg-gray-50/30 flex justify-between items-center">
+                <h2 className="text-xl font-bold text-gray-800 flex items-center gap-3">
+                   {drillLevel === 'faculties' ? <School className="text-blue-600" /> : <Network className="text-indigo-600" />}
+                   {drillLevel === 'faculties' ? 'Fakultetlar Kesimida' : drillLevel === 'departments' ? 'Kafedralar Kesimida' : 'Guruhlar Kesimida'}
+                </h2>
+                <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">{drillData.length} ta element</div>
+             </div>
+
+             <div className="overflow-x-auto">
+               {drillLoading ? (
+                 <div className="flex justify-center p-20">
+                   <Loader2 className="animate-spin text-blue-600" size={48} />
+                 </div>
+               ) : (
+                 <table className="w-full text-left">
+                    <thead>
+                       <tr className="text-gray-400 text-xs font-bold uppercase tracking-widest border-b border-gray-50 bg-gray-50/10">
+                          <th className="px-8 py-5">Nomi</th>
+                          <th className="px-8 py-5 text-center">Talabalar</th>
+                          <th className="px-8 py-5 text-center">Bugungi Davomat</th>
+                          <th className="px-8 py-5 text-center">Foiz %</th>
+                          <th className="px-8 py-5 text-right whitespace-nowrap">Harakat</th>
+                       </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50 border-b">
+                       {drillData.map((item) => (
+                         <tr 
+                           key={item.id} 
+                           className="hover:bg-gray-50/50 transition-colors group cursor-pointer"
+                           onClick={() => {
+                             if (drillLevel === 'faculties') handleDrillDown(item, 'departments');
+                             else if (drillLevel === 'departments') handleDrillDown(item, 'groups');
+                           }}
+                         >
+                           <td className="px-8 py-6">
+                              <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center font-bold text-sm shadow-xs transition-transform group-hover:scale-110">
+                                   {drillLevel === 'faculties' ? 'F' : drillLevel === 'departments' ? 'K' : 'G'}
+                                </div>
+                                <div>
+                                   <p className="font-extrabold text-gray-900 leading-none mb-1">{item.name}</p>
+                                   <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter">
+                                     {drillLevel === 'faculties' ? `${item.departments_count} ta kafedra` : drillLevel === 'departments' ? `${item.groups_count} ta guruh` : 'Guruh ma\'lumotlari'}
+                                   </p>
+                                </div>
+                              </div>
+                           </td>
+                           <td className="px-8 py-6 text-center font-bold text-gray-700">
+                              {item.students_count}
+                           </td>
+                           <td className="px-8 py-6 text-center">
+                              <span className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded-full text-xs font-black">
+                                 <UserCheck size={14} />
+                                 {item.present_today}
+                              </span>
+                           </td>
+                           <td className="px-8 py-6">
+                              <div className="flex flex-col items-center gap-1.5">
+                                 <div className="w-full max-w-[100px] bg-gray-100 rounded-full h-1.5">
+                                    <div 
+                                      className={`h-1.5 rounded-full ${item.attendance_percentage >= 80 ? 'bg-green-500' : item.attendance_percentage >= 50 ? 'bg-yellow-400' : 'bg-red-500'}`} 
+                                      style={{ width: `${item.attendance_percentage}%` }}
+                                    ></div>
+                                 </div>
+                                 <span className="text-[11px] font-black text-gray-500">{item.attendance_percentage}%</span>
+                              </div>
+                           </td>
+                           <td className="px-8 py-6 text-right">
+                              {drillLevel !== 'groups' && (
+                                <div className="inline-flex p-2 rounded-lg bg-gray-50 text-gray-400 group-hover:bg-blue-600 group-hover:text-white transition-all">
+                                   <ChevronRight size={18} />
+                                </div>
+                              )}
+                           </td>
+                         </tr>
+                       ))}
+                       {drillData.length === 0 && (
+                         <tr>
+                            <td colSpan={5} className="px-8 py-20 text-center">
+                               <div className="flex flex-col items-center justify-center space-y-3 opacity-30">
+                                  {drillLevel === 'faculties' ? <School size={48} /> : <Network size={48} />}
+                                  <p className="text-lg font-bold">Ma'lumotlar topilmadi</p>
+                               </div>
+                            </td>
+                         </tr>
+                       )}
+                    </tbody>
+                 </table>
+               )}
+             </div>
           </div>
-          
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <div className="relative w-full max-w-sm">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-              <input 
-                type="text" 
-                placeholder="Talabani qidirish..."
-                className="w-full pl-11 pr-4 py-2 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+        </div>
+      )}
+
+      {/* Existing Student Tables (Only for non-admin) */}
+      {isStandardView && (
+        <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden print:border-none print:shadow-none print:rounded-none">
+          <div className="p-6 border-b border-gray-50 flex flex-col md:flex-row gap-4 md:items-center justify-between bg-gray-50/30 print:hidden">
+            <div className="flex items-center bg-gray-100 p-1 rounded-xl w-max">
+              <button
+                onClick={() => setActiveTab('daily')}
+                className={`px-6 py-2 text-sm font-bold rounded-lg transition-all ${activeTab === 'daily' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500'}`}
+              >
+                Bugungi monitoring
+              </button>
+              <button
+                onClick={() => setActiveTab('overall')}
+                className={`px-6 py-2 text-sm font-bold rounded-lg transition-all ${activeTab === 'overall' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500'}`}
+              >
+                Umumiy jadval
+              </button>
             </div>
             
-            <div className="flex items-center gap-1 bg-white border border-gray-200 p-1 rounded-xl ml-2">
-              <button onClick={handlePrint} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Chop etish">
-                <Printer size={18} />
-              </button>
-              <div className="w-px h-5 bg-gray-200"></div>
-              <button onClick={handleDownload} className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors" title="Excel ga saqlash">
-                <Download size={18} />
-              </button>
-              <div className="w-px h-5 bg-gray-200"></div>
-              <button onClick={handleShare} className="p-2 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors" title={/mobile|android|iphone|ipad/i.test(navigator.userAgent) ? "Ulashish" : "Nusxa olish"}>
-                {/mobile|android|iphone|ipad/i.test(navigator.userAgent) ? <Share2 size={18} /> : <Copy size={18} />}
-              </button>
+            <div className="flex items-center gap-2 w-full md:w-auto">
+              <div className="relative w-full max-sm:max-w-none md:w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                <input
+                  type="text"
+                  placeholder="Talaba qidirish..."
+                  className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-100 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              
+              <div className="flex items-center gap-1 bg-white border border-gray-200 p-1 rounded-xl">
+                <button onClick={() => window.print()} className="p-2 text-gray-400 hover:text-blue-600 transition-colors" title="Chop etish"><Printer size={20}/></button>
+                <div className="w-px h-5 bg-gray-200 mx-1"></div>
+                <button onClick={handleDownload} className="p-2 text-gray-400 hover:text-green-600 transition-colors" title="Excelga saqlash"><Download size={20}/></button>
+                <div className="w-px h-5 bg-gray-200 mx-1"></div>
+                <button onClick={handleShare} className="p-2 text-gray-400 hover:text-purple-600 transition-colors" title="Ulashish"><Share2 size={20}/></button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="overflow-x-auto print:overflow-visible">
-          {activeTab === 'daily' ? (
-            <table className="w-full text-left border-collapse print:w-full print:border print:border-gray-300">
-              <thead>
-                <tr className="text-gray-400 text-xs font-bold uppercase tracking-widest border-b border-gray-50 bg-gray-50/10 print:text-gray-800 print:border-gray-300">
-                  <th className="px-8 py-5 print:p-2 print:border">Talaba</th>
-                  <th className="px-6 py-5 text-center print:p-2 print:border">Keldi</th>
-                  <th className="px-6 py-5 text-center print:p-2 print:border">Ketdi</th>
-                  <th className="px-8 py-5 print:p-2 print:border">Topshiriqlar</th>
-                  <th className="px-8 py-5 text-center print:p-2 print:border">Xulosa</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50 print:divide-y-0">
-                {filteredData.map((student) => (
-                <tr key={student.id} className="hover:bg-gray-50/50 transition-colors group print:border-b print:border-gray-300">
-                  <td className="px-8 py-6 align-top print:p-2 print:border">
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-white">
-                        {student.name.charAt(0)}
-                      </div>
-                      <div>
-                        <p className="font-extrabold text-gray-900 leading-none mb-1">{student.name}</p>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter">ID: #{student.id}</p>
-                      </div>
-                    </div>
-                  </td>
-                  
-                  {/* Keldi ustuni */}
-                  <td className="px-6 py-6 align-middle text-center print:p-2 print:border">
-                    {student.check_in ? (
-                      <div className="inline-flex flex-col items-center gap-1">
-                        <div className="w-8 h-8 bg-green-100 text-green-600 rounded-full flex items-center justify-center">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                        </div>
-                        <span className="text-[11px] font-black text-green-600">{student.check_in.substring(0, 5)}</span>
-                      </div>
-                    ) : (
-                      <span className="text-gray-300 text-xs">—</span>
-                    )}
-                  </td>
-
-                  {/* Ketdi ustuni */}
-                  <td className="px-6 py-6 align-middle text-center print:p-2 print:border">
-                    {student.check_out ? (
-                      <div className="inline-flex flex-col items-center gap-1">
-                        <div className="w-8 h-8 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                        </div>
-                        <span className="text-[11px] font-black text-orange-500">{student.check_out.substring(0, 5)}</span>
-                      </div>
-                    ) : (
-                      <span className="text-gray-300 text-xs">—</span>
-                    )}
-                  </td>
-
-                  <td className="px-8 py-6 align-top max-w-[400px] print:p-2 print:border print:max-w-none">
-                    <div className="space-y-4 print:space-y-1">
-                        {student.activity_logs.length > 0 ? (
-                           student.activity_logs.map((log, idx) => (
-                             <div key={idx} className="flex flex-col gap-1.5 group/log pb-3 border-b border-gray-50 last:border-0 last:pb-0 print:border-none print:pb-1">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{log.created_at}</span>
-                                  {log.file_url && (
-                                    <a 
-                                      href={getFullUrl(log.file_url)} 
-                                      target="_blank" 
-                                      rel="noreferrer"
-                                      className="text-indigo-600 hover:text-indigo-800 transition-colors"
-                                      title="Faylni ko'rish"
-                                    >
-                                      <Paperclip size={14} />
-                                    </a>
-                                  )}
-                                </div>
-                                <p className="text-sm text-gray-700 font-medium leading-tight line-clamp-2">
-                                  {log.description}
-                                </p>
-                             </div>
-                           ))
-                        ) : (
-                          <div className="flex items-center gap-2 text-gray-300 text-sm font-medium italic print:text-gray-500">
-                             <Briefcase size={16} className="print:hidden"/>
-                             Hali yo'q
+          <div className="overflow-x-auto print:overflow-visible">
+            {activeTab === 'daily' ? (
+              <table className="w-full text-left border-collapse print:w-full print:border print:border-gray-300">
+                <thead>
+                  <tr className="text-gray-400 text-xs font-bold uppercase tracking-widest border-b border-gray-50 bg-gray-50/10 print:text-black print:bg-white print:border-gray-300">
+                    <th className="px-8 py-5 print:p-2 print:border">Talaba</th>
+                    <th className="px-6 py-5 text-center print:p-2 print:border">Keldi vaqti</th>
+                    <th className="px-6 py-5 text-center print:p-2 print:border">Ketdi vaqti</th>
+                    <th className="px-8 py-5 print:p-2 print:border">Topshiriqlar</th>
+                    <th className="px-8 py-5 text-center print:p-2 print:border">Holat</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 print:divide-y-0">
+                  {filteredData.map((student) => (
+                    <tr key={student.id} className="hover:bg-gray-50/50 transition-colors group print:border-b print:border-gray-300">
+                      <td className="px-8 py-6 print:p-2 print:border">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-white">
+                            {student.name.charAt(0)}
                           </div>
-                        )}
-                    </div>
-                  </td>
-
-                  <td className="px-8 py-6 align-middle text-center print:p-2 print:border">
-                    <div className="flex flex-col items-center gap-2">
-                      {student.status === 'present' && student.task_status === 'completed' ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-50 text-green-700 rounded-full text-[10px] font-black uppercase tracking-wider border border-green-100">
-                          <CheckCircle2 size={12} />
-                          Bajarildi
-                        </span>
-                      ) : student.status === 'present' && student.task_status !== 'completed' ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-yellow-50 text-yellow-700 rounded-full text-[10px] font-black uppercase tracking-wider border border-yellow-100">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                          Topshiriq kutilmoqda
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-600 rounded-full text-[10px] font-black uppercase tracking-wider border border-red-100">
-                          <UserMinus size={12} />
-                          Kelmadi
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-                {filteredData.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-8 py-20 text-center">
-                      <div className="flex flex-col items-center justify-center space-y-3 opacity-30">
-                        <Users size={64} />
-                        <p className="text-lg font-bold">Talabalar topilmadi</p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          ) : (
-            <table className="w-full text-left border-collapse print:w-full print:border print:border-gray-300">
-              <thead>
-                <tr className="text-gray-400 text-xs font-bold uppercase tracking-widest border-b border-gray-50 bg-gray-50/10 print:text-gray-800 print:bg-white print:border-gray-300">
-                  <th className="px-8 py-5 print:p-2 print:border">Talaba</th>
-                  <th className="px-8 py-5 text-center print:p-2 print:border">Tugallangan Topsiriqlar</th>
-                  <th className="px-8 py-5 text-center print:p-2 print:border">Kelgan Kunlar</th>
-                  <th className="px-8 py-5 text-center print:p-2 print:border">Davomat %</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50 print:divide-y-0">
-                {filteredOverallData.map((student) => {
-                  const required = overall?.overview.total_required_days || 1;
-                  const percentage = Math.round((student.present_count / required) * 100);
-                  
-                  return (
-                  <tr key={student.id} className="hover:bg-gray-50/50 transition-colors group print:border-b print:border-gray-300">
-                    <td className="px-8 py-6 print:p-2 print:border">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-white">
-                          {student.name.charAt(0)}
+                          <div>
+                            <p className="font-extrabold text-gray-900 leading-none mb-1">{student.name}</p>
+                            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter">ID: #{student.id}</p>
+                          </div>
                         </div>
-                        <div>
+                      </td>
+                      <td className="px-6 py-6 text-center print:p-2 print:border">
+                        <span className="text-xs font-black text-green-600">{student.check_in || '--:--'}</span>
+                      </td>
+                      <td className="px-6 py-6 text-center print:p-2 print:border">
+                        <span className="text-xs font-black text-orange-500">{student.check_out || '--:--'}</span>
+                      </td>
+                      <td className="px-8 py-6 align-top max-w-[400px] print:p-2 print:border print:max-w-none">
+                        <div className="space-y-3">
+                          {student.activity_logs.length > 0 ? (
+                            student.activity_logs.map((log, idx) => (
+                              <div key={idx} className="flex flex-col gap-1 pb-2 border-b border-gray-50 last:border-0 last:pb-0">
+                                <p className="text-sm text-gray-700 font-medium leading-tight">{log.description}</p>
+                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{log.created_at}</span>
+                              </div>
+                            ))
+                          ) : <span className="text-gray-300 italic text-sm">Hali yo'q</span>}
+                        </div>
+                      </td>
+                      <td className="px-8 py-6 text-center print:p-2 print:border">
+                         {student.status === 'present' && student.task_status === 'completed' ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-50 text-green-700 rounded-full text-[10px] font-black uppercase tracking-wider border border-green-100">
+                              <CheckCircle2 size={12} /> Bajarildi
+                            </span>
+                          ) : student.status === 'present' ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-yellow-50 text-yellow-700 rounded-full text-[10px] font-black uppercase tracking-wider border border-yellow-100">
+                              <UserCheck size={12} /> Keldi
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-600 rounded-full text-[10px] font-black uppercase tracking-wider border border-red-100">
+                              <UserMinus size={12} /> Kelmadi
+                            </span>
+                          )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <table className="w-full text-left border-collapse print:w-full print:border print:border-gray-300">
+                <thead>
+                  <tr className="text-gray-400 text-xs font-bold uppercase tracking-widest border-b border-gray-50 bg-gray-50/10 print:text-black print:bg-white print:border-gray-300">
+                    <th className="px-8 py-5 print:p-2 print:border">Talaba</th>
+                    <th className="px-8 py-5 text-center print:p-2 print:border">Kelgan Kunlar</th>
+                    <th className="px-8 py-5 text-center print:p-2 print:border">Davomat %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 print:divide-y-0">
+                  {filteredOverallData.map((student) => {
+                    const required = overall?.overview.total_required_days || 1;
+                    const percentage = Math.round((student.present_count / required) * 100);
+                    return (
+                      <tr key={student.id} className="hover:bg-gray-50/50 transition-colors group print:border-b print:border-gray-300">
+                        <td className="px-8 py-6 print:p-2 print:border">
                           <p className="font-extrabold text-gray-900 leading-none mb-1">{student.name}</p>
-                          <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter">ID: #{student.id}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-8 py-6 text-center print:p-2 print:border">
-                      <span className="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-50 text-gray-700 rounded-xl font-black print:bg-transparent print:p-0">
-                        <Briefcase size={16} className="text-indigo-500 print:hidden"/> {student.task_count} ta
-                      </span>
-                    </td>
-                    <td className="px-8 py-6 text-center print:p-2 print:border">
-                       <span className="inline-flex items-center justify-center text-green-600 font-black gap-1">
-                          <CheckCircle2 size={18} className="print:hidden"/> {student.present_count} / {overall?.overview.total_required_days}
-                       </span>
-                    </td>
-                    <td className="px-8 py-6 text-center print:p-2 print:border">
-                        <div className="w-full bg-gray-200 rounded-full h-2.5 mb-1 print:hidden">
-                          <div className={`h-2.5 rounded-full ${percentage >= 80 ? 'bg-green-500' : percentage >= 50 ? 'bg-yellow-400' : 'bg-red-500'}`} style={{ width: `${Math.min(percentage, 100)}%` }}></div>
-                        </div>
-                        <span className="text-[10px] font-black text-gray-500 print:text-sm print:text-gray-900">{Math.min(percentage, 100)}%</span>
-                    </td>
-                  </tr>
-                )})}
-                {filteredOverallData.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="px-8 py-20 text-center">
-                      <div className="flex flex-col items-center justify-center space-y-3 opacity-30">
-                        <Users size={64} />
-                        <p className="text-lg font-bold">Talabalar topilmadi</p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          )}
+                        </td>
+                        <td className="px-8 py-6 text-center font-black text-indigo-600 print:p-2 print:border">{student.present_count} / {required}</td>
+                        <td className="px-8 py-6 print:p-2 print:border">
+                           <div className="flex flex-col items-center gap-1.5">
+                              <div className="w-full max-w-[100px] bg-gray-100 rounded-full h-1.5 print:hidden">
+                                <div className="h-1.5 bg-blue-500 rounded-full" style={{width: `${percentage}%`}}></div>
+                              </div>
+                              <span className="text-[11px] font-black text-gray-500">{percentage}%</span>
+                           </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+            {((activeTab === 'daily' && filteredData.length === 0) || (activeTab === 'overall' && filteredOverallData.length === 0)) && (
+              <div className="flex flex-col items-center justify-center p-20 opacity-30">
+                <Briefcase size={64} className="mb-4" />
+                <p className="text-xl font-black">Ma'lumotlar topilmadi</p>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

@@ -17,7 +17,13 @@ const Login = () => {
         try {
             const response = await api.post('/auth/login', { email, password });
             localStorage.setItem('token', response.data.token);
-            navigate('/dashboard');
+            const userRole = response.data.user?.role;
+
+            if (userRole === 'superadmin') {
+                navigate('/superadmin-dashboard');
+            } else {
+                navigate('/dashboard');
+            }
         } catch (error: any) {
             if (error.response?.status === 422) {
                 setErrors(error.response.data.errors);

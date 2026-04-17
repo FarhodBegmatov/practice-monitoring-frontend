@@ -21,6 +21,8 @@ interface Group {
   supervisor: { id: number; name: string };
   location: { latitude: number; longitude: number; radius: number };
   total_days: number;
+  faculty_id: number;
+  department_id: number;
 }
 
 const LocationPicker = ({ lat, lng, onPick }: { lat: number, lng: number, onPick: (lat: number, lng: number) => void }) => {
@@ -41,10 +43,13 @@ const Groups = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null); // Tahrirlash uchun ID
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterSupervisor, setFilterSupervisor] = useState('');
+  const [faculties, setFaculties] = useState<any[]>([]);
+  const [currentUser, setCurrentUser] = useState<any>(null);
 
   const [formData, setFormData] = useState({
     name: '',
+    faculty_id: '',
+    department_id: '',
     supervisor_id: '',
     lat: 41.2995,
     lng: 69.2401,
@@ -57,13 +62,21 @@ const Groups = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const groupsRes = await api.get('/admin/groups');
-      const gData = groupsRes.data?.data?.groups || groupsRes.data?.data || [];
+      const [groupsRes, usersRes, structureRes, meRes] = await Promise.all([
+        api.get('/admin/groups'),
+        api.get('/admin/users?role=supervisor').catch(() => ({ data: { data: [] } })),
+        api.get('/admin/structure/faculties'),
+        api.get('/auth/me')
+      ]);
+
+      const gData = groupsRes.data?.data?.data || groupsRes.data?.data || [];
       setGroups(Array.isArray(gData) ? gData : []);
 
-      const usersRes = await api.get('/org-admin/users?role=supervisor');
-      const sData = usersRes.data?.data?.users || usersRes.data?.data || [];
+      const sData = usersRes.data?.data?.data || usersRes.data?.data || [];
       setSupervisors(Array.isArray(sData) ? sData : []);
+
+      setFaculties(structureRes.data?.data || []);
+      setCurrentUser(meRes.data?.data);
     } catch (error) {
       console.error("Yuklashda xatolik:", error);
     } finally {
@@ -78,6 +91,8 @@ const Groups = () => {
     setSelectedId(group.id);
     setFormData({
       name: group.name,
+      faculty_id: group.faculty_id?.toString() || '',
+      department_id: group.department_id?.toString() || '',
       supervisor_id: group.supervisor?.id.toString() || '',
       lat: group.location?.latitude || 41.2995,
       lng: group.location?.longitude || 69.2401,
@@ -90,7 +105,7 @@ const Groups = () => {
   const closeModal = () => {
     setIsModalOpen(false);
     setSelectedId(null);
-    setFormData({ name: '', supervisor_id: '', lat: 41.2995, lng: 69.2401, radius: 100, total_days: 30 });
+    setFormData({ name: '', faculty_id: '', department_id: '', supervisor_id: '', lat: 41.2995, lng: 69.2401, radius: 100, total_days: 30 });
     setValErrors({});
   };
 
@@ -133,9 +148,7 @@ const Groups = () => {
   };  
 
   const filteredGroups = groups.filter(group => {
-    const matchesSearch = group.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesSupervisor = filterSupervisor === '' || group.supervisor?.id.toString() === filterSupervisor;
-    return matchesSearch && matchesSupervisor;
+    return group.name.toLowerCase().includes(searchTerm.toLowerCase());
   });
 
   return (
@@ -152,25 +165,13 @@ const Groups = () => {
           <input 
             type="text"
             placeholder="Guruh nomi bo'yicha qidirish..."
-            className="w-full pl-10 pr-4 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            className="w-full pl-10 pr-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
-          <div className="absolute left-3 top-2.5 text-gray-400">
+          <div className="absolute left-3 top-3.5 text-gray-400">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </div>
-        </div>
-        <div className="w-full md:w-64">
-          <select 
-            className="w-full px-4 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white cursor-pointer"
-            value={filterSupervisor}
-            onChange={(e) => setFilterSupervisor(e.target.value)}
-          >
-            <option value="">Barcha supervisorlar</option>
-            {supervisors.map(s => (
-              <option key={s.id} value={s.id.toString()}>{s.name}</option>
-            ))}
-          </select>
         </div>
       </div>
 
@@ -263,22 +264,58 @@ const Groups = () => {
                   />
                   {valErrors.name && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.name[0]}</p>}
                 </div>
-                
-                <div>
-                  <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Mas'ul (Supervisor)</label>
-                  <select 
-                    required
-                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.supervisor_id ? 'border-red-500' : 'border-gray-200'}`}
-                    value={formData.supervisor_id}
-                    onChange={e => setFormData({...formData, supervisor_id: e.target.value})}
-                  >
-                    <option value="">Tanlang...</option>
-                    {Array.isArray(supervisors) && supervisors.map(s => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                  {valErrors.supervisor_id && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.supervisor_id[0]}</p>}
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Fakultet</label>
+                    <select 
+                      required
+                      className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.faculty_id ? 'border-red-500' : 'border-gray-200'}`}
+                      value={formData.faculty_id}
+                      onChange={e => setFormData({...formData, faculty_id: e.target.value, department_id: ''})}
+                    >
+                      <option value="">Tanlang...</option>
+                      {faculties.map(f => (
+                        <option key={f.id} value={f.id}>{f.name}</option>
+                      ))}
+                    </select>
+                    {valErrors.faculty_id && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.faculty_id[0]}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Kafedra</label>
+                    <select 
+                      required
+                      className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.department_id ? 'border-red-500' : 'border-gray-200'}`}
+                      value={formData.department_id}
+                      onChange={e => setFormData({...formData, department_id: e.target.value})}
+                      disabled={!formData.faculty_id}
+                    >
+                      <option value="">Tanlang...</option>
+                      {faculties.find(f => f.id.toString() === formData.faculty_id)?.departments.map((d: any) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </select>
+                    {valErrors.department_id && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.department_id[0]}</p>}
+                  </div>
                 </div>
+
+                {currentUser?.role === 'admin' && (
+                  <div>
+                    <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Mas'ul (Supervisor)</label>
+                    <select 
+                      required
+                      className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.supervisor_id ? 'border-red-500' : 'border-gray-200'}`}
+                      value={formData.supervisor_id}
+                      onChange={e => setFormData({...formData, supervisor_id: e.target.value})}
+                    >
+                      <option value="">Tanlang...</option>
+                      {Array.isArray(supervisors) && supervisors.map(s => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                    {valErrors.supervisor_id && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.supervisor_id[0]}</p>}
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

@@ -46,14 +46,16 @@ const Students = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      // 1. Faqat talabalarni olish (role=student filtri bilan)
-      const studentRes = await api.get('/org-admin/users?role=student');
-      const sData = studentRes.data?.data?.users || studentRes.data?.data || [];
+      
+      const [studentRes, groupRes] = await Promise.all([
+        api.get('/admin/users?role=student'),
+        api.get('/admin/groups'),
+      ]);
+
+      const sData = studentRes.data?.data?.users || studentRes.data?.data?.data || studentRes.data?.data || [];
       setStudents(Array.isArray(sData) ? sData : []);
 
-      // 2. Guruhlar ro'yxatini olish (Select uchun)
-      const groupRes = await api.get('/admin/groups');
-      const gData = groupRes.data?.data?.groups || groupRes.data?.data || [];
+      const gData = groupRes.data?.data?.groups || groupRes.data?.data?.data || groupRes.data?.data || [];
       setGroups(Array.isArray(gData) ? gData : []);
     } catch (error) {
       console.error("Ma'lumot yuklashda xato:", error);
@@ -93,9 +95,9 @@ const Students = () => {
 
     try {
       if (selectedId) {
-        await api.put(`/org-admin/users/${selectedId}`, formData);
+        await api.put(`/admin/users/${selectedId}`, formData);
       } else {
-        await api.post('/org-admin/users', formData);
+        await api.post('/admin/users', formData);
       }
       closeModal();
       fetchData();
@@ -111,7 +113,7 @@ const Students = () => {
   const deleteStudent = async (id: number) => {
     if (!window.confirm("Talabani o'chirib tashlamoqchimisiz?")) return;
     try {
-      await api.delete(`/org-admin/users/${id}`);
+      await api.delete(`/admin/users/${id}`);
       fetchData();
     } catch (error) {
       alert("O'chirishda xatolik yuz berdi.");
@@ -243,7 +245,7 @@ const Students = () => {
             <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
               {/* Ismi */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">F.I.SH</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">F.I.SH <span className="text-red-500">*</span></label>
                 <input 
                   type="text" required
                   className={`w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${valErrors.name ? 'border-red-500' : 'border-gray-300'}`}
@@ -255,7 +257,7 @@ const Students = () => {
 
               {/* Email */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Email (Login uchun)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Email (Login uchun) <span className="text-red-500">*</span></label>
                 <input 
                   type="email" required
                   className={`w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 ${valErrors.email ? 'border-red-500' : 'border-gray-300'}`}
@@ -266,9 +268,22 @@ const Students = () => {
                 {valErrors.email && <p className="text-red-500 text-xs mt-1">{valErrors.email[0]}</p>}
               </div>
 
+              {/* Telefon */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Telefon raqami <span className="text-red-500">*</span></label>
+                <input 
+                  type="tel" required
+                  placeholder="+998901234567"
+                  className={`w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 ${valErrors.phone ? 'border-red-500' : 'border-gray-300'}`}
+                  value={formData.phone}
+                  onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                />
+                {valErrors.phone && <p className="text-red-500 text-xs mt-1">{valErrors.phone[0]}</p>}
+              </div>
+
               {/* Guruh Tanlash */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Guruhni tanlang</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Guruhni tanlang <span className="text-red-500">*</span></label>
                 <select 
                   required
                   className={`w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 ${valErrors.group_id ? 'border-red-500' : 'border-gray-300'}`}
@@ -283,7 +298,9 @@ const Students = () => {
 
               {/* Parol (Faqat yangi talaba uchun majburiy) */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Parol {selectedId && '(O\'zgartirish shart emas)'}</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Parol {selectedId ? '(O\'zgartirish shart emas)' : <span className="text-red-500">*</span>}
+                </label>
                 <div className="relative">
                   <input 
                     type={showPassword ? "text" : "password"}
