@@ -10,14 +10,11 @@ import {
   UserCheck,
   UserMinus,
   Briefcase,
-  Paperclip,
   Printer,
   Download,
   Share2,
-  Copy,
   School,
   Network,
-  ArrowLeft,
   ChevronRight,
   Loader2
 } from 'lucide-react';
@@ -74,14 +71,15 @@ const DailyBoard = () => {
   const [drillLevel, setDrillLevel] = useState<'faculties' | 'departments' | 'groups'>('faculties');
   const [drillData, setDrillData] = useState<any[]>([]);
   const [drillBreadcrumbs, setDrillBreadcrumbs] = useState<any[]>([
-    { level: 'faculties', id: null, name: 'Facultetlar' }
+    { level: 'faculties', id: null, name: 'Fakultetlar' }
   ]);
   const [drillLoading, setDrillLoading] = useState(false);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const queryGroup = searchParams.get('group');
-  const isStandardView = userRole !== 'admin' || !!queryGroup;
-  const isAdminView = userRole === 'admin' && !queryGroup;
+  const isPrivileged = ['admin', 'auditor'].includes(userRole);
+  const isStandardView = !isPrivileged || !!queryGroup;
+  const isAdminView = isPrivileged && !queryGroup;
 
   useEffect(() => {
     const fetchGroups = async () => {
@@ -90,7 +88,7 @@ const DailyBoard = () => {
         const user = meRes.data.data;
         setUserRole(user.role.toLowerCase());
         
-        if (user.role.toLowerCase() === 'admin') {
+        if (['admin', 'auditor'].includes(user.role.toLowerCase())) {
           try {
             const orgRes = await api.get('/org-admin/statistics/overview');
             setOrgStats(orgRes.data.data);
@@ -118,7 +116,7 @@ const DailyBoard = () => {
   }, []);
 
   const fetchDrillData = async () => {
-    if (userRole !== 'admin') return;
+    if (!['admin', 'auditor'].includes(userRole)) return;
     setDrillLoading(true);
     try {
       let url = '';
@@ -140,7 +138,7 @@ const DailyBoard = () => {
   };
 
   useEffect(() => {
-    if (userRole === 'admin') {
+    if (['admin', 'auditor'].includes(userRole)) {
       fetchDrillData();
     }
   }, [userRole, drillLevel, drillBreadcrumbs]);
@@ -183,12 +181,12 @@ const DailyBoard = () => {
     return () => clearInterval(interval);
   }, [selectedGroupId, autoRefresh]);
 
-  const getFullUrl = (path: string | null) => {
-    if (!path) return '';
-    if (path.startsWith('http')) return path;
-    const cleanPath = path.startsWith('/') ? path : `/${path}`;
-    return `http://localhost:8000${cleanPath}`;
-  };
+  // const getFullUrl = (path: string | null) => {
+  //   if (!path) return '';
+  //   if (path.startsWith('http')) return path;
+  //   const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  //   return `http://localhost:8000${cleanPath}`;
+  // };
 
   const filteredData = data.filter(student => {
     return student.name.toLowerCase().includes(searchQuery.toLowerCase());
@@ -204,9 +202,9 @@ const DailyBoard = () => {
     completed: data.filter(s => s.task_status === 'completed').length
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
+  // const handlePrint = () => {
+  //   window.print();
+  // };
 
   const handleDownload = () => {
     let csvContent = "\uFEFF"; // BOM for UTF-8 Excel support
@@ -297,11 +295,27 @@ const DailyBoard = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-4 w-full md:w-auto print:hidden">
-          {userRole !== 'admin' && (
+          {isPrivileged && queryGroup && (
+            <button 
+              onClick={() => {
+                setSearchParams({});
+              }}
+              className="px-4 py-2 bg-gray-100 text-gray-600 hover:bg-gray-200 rounded-xl font-bold transition-all"
+            >
+              ← Orqaga
+            </button>
+          )}
+          {!['student'].includes(userRole) && (
             <select 
               className="px-4 py-2.5 bg-white border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium min-w-[200px]"
               value={selectedGroupId || ''}
-              onChange={(e) => setSelectedGroupId(Number(e.target.value))}
+              onChange={(e) => {
+                const id = Number(e.target.value);
+                setSelectedGroupId(id);
+                if (isPrivileged) {
+                  setSearchParams({ group: id.toString() });
+                }
+              }}
             >
               {groups.map(g => (
                 <option key={g.id} value={g.id}>{g.name}</option>
@@ -311,7 +325,7 @@ const DailyBoard = () => {
 
           <button 
             onClick={() => {
-              if (userRole === 'admin') fetchDrillData();
+              if (isPrivileged) fetchDrillData();
               else setAutoRefresh(!autoRefresh);
             }}
             className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm ${
@@ -321,13 +335,13 @@ const DailyBoard = () => {
             }`}
           >
             <RefreshCw size={18} className={(autoRefresh || drillLoading) ? 'animate-spin' : ''} />
-            {userRole === 'admin' ? "Yangilash" : (autoRefresh ? "Auto" : "Manual")}
+            {isPrivileged ? "Yangilash" : (autoRefresh ? "Auto" : "Manual")}
           </button>
         </div>
       </div>
 
-      {/* Admin Summary Cards */}
-      {userRole === 'admin' && orgStats && (
+      {/* Privileged Summary Cards */}
+      {isPrivileged && orgStats && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in slide-in-from-top-4 duration-700">
            <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex items-center gap-5">
               <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center shrink-0">
@@ -369,7 +383,7 @@ const DailyBoard = () => {
       )}
 
       {/* Umumiy Statistika */}
-      {isStandardView && !['admin', 'supervisor'].includes(userRole) && overall && (
+      {isStandardView && overall && (
         <div className="mb-8 print:hidden">
           <h2 className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-4 ml-1">Umumiy Statistika (Amaliyot davomida)</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -491,6 +505,10 @@ const DailyBoard = () => {
                            onClick={() => {
                              if (drillLevel === 'faculties') handleDrillDown(item, 'departments');
                              else if (drillLevel === 'departments') handleDrillDown(item, 'groups');
+                             else if (drillLevel === 'groups') {
+                               setSearchParams({ group: item.id.toString() });
+                               setSelectedGroupId(item.id);
+                             }
                            }}
                          >
                            <td className="px-8 py-6">
