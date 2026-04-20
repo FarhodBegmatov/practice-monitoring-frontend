@@ -55,8 +55,11 @@ const Students = () => {
       const sData = studentRes.data?.data?.users || studentRes.data?.data?.data || studentRes.data?.data || [];
       setStudents(Array.isArray(sData) ? sData : []);
 
-      const gData = groupRes.data?.data?.groups || groupRes.data?.data?.data || groupRes.data?.data || [];
-      setGroups(Array.isArray(gData) ? gData : []);
+      const responseData = groupRes.data?.data;
+      const gData = Array.isArray(responseData) 
+        ? responseData 
+        : (responseData?.data || responseData?.groups || []);
+      setGroups(gData);
     } catch (error) {
       console.error("Ma'lumot yuklashda xato:", error);
     } finally {

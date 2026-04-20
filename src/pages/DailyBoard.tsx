@@ -100,8 +100,15 @@ const DailyBoard = () => {
           setGroups([{ id: user.group_id, name: user.group?.name || 'Guruhim' }]);
         } else {
           const res = await api.get('/admin/groups');
-          const gData = res.data?.data?.groups || res.data?.data || [];
+          // Standard Laravel ResourceCollection wrap in 'data'
+          // Standard app custom wrap in 'groups' or just 'data'
+          const responseData = res.data?.data;
+          const gData = Array.isArray(responseData) 
+            ? responseData 
+            : (responseData?.data || responseData?.groups || []);
+          
           setGroups(gData);
+          
           if (queryGroup) {
             setSelectedGroupId(Number(queryGroup));
           } else if (gData.length > 0) {

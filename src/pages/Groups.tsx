@@ -69,8 +69,11 @@ const Groups = () => {
         api.get('/auth/me')
       ]);
 
-      const gData = groupsRes.data?.data?.data || groupsRes.data?.data || [];
-      setGroups(Array.isArray(gData) ? gData : []);
+      const responseData = groupsRes.data?.data;
+      const gData = Array.isArray(responseData) 
+        ? responseData 
+        : (responseData?.data || responseData?.groups || []);
+      setGroups(gData);
 
       const sData = usersRes.data?.data?.data || usersRes.data?.data || [];
       setSupervisors(Array.isArray(sData) ? sData : []);
