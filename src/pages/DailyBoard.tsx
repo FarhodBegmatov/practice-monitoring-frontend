@@ -305,7 +305,7 @@ const DailyBoard = () => {
               ← Orqaga
             </button>
           )}
-          {!['student'].includes(userRole) && (
+          {!['student', 'auditor'].includes(userRole) && (
             <select 
               className="px-4 py-2.5 bg-white border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium min-w-[200px]"
               value={selectedGroupId || ''}
