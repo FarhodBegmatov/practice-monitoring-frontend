@@ -54,6 +54,9 @@ const Attendance = () => {
   const [headTurnDetected, setHeadTurnDetected] = useState(false);
   const [currentMatchedId, setCurrentMatchedId] = useState<number | null>(null);
   const [livenessState, setLivenessState] = useState<'idle' | 'center' | 'challenge' | 'success'>('idle');
+  const [userRole, setUserRole] = useState<string>('');
+  const [hasCheckedIn, setHasCheckedIn] = useState(false);
+  const [hasCheckedOut, setHasCheckedOut] = useState(false);
   
   // Refs for detection logic (fixes stale closure in setInterval)
   const livenessStateRef = useRef<'idle' | 'center' | 'challenge' | 'success'>('idle');
@@ -72,11 +75,12 @@ const Attendance = () => {
         // Avval foydalanuvchi rolini tekshiramiz (Haqiqiy login profilini olish)
         const meRes = await api.get('/auth/me');
         const meData = meRes.data.data;
-        const userRole = meData.role.toLowerCase();
+        const role = meData.role.toLowerCase();
+        setUserRole(role);
 
         let sWithFace: Student[] = [];
 
-        if (userRole === 'student') {
+        if (role === 'student') {
             // Agar talaba bo'lsa, faqat o'zini ro'yxatga oladi
             if (meData.face_descriptor) {
                 sWithFace = [meData];
@@ -108,13 +112,28 @@ const Attendance = () => {
             }
         }
 
-        // Bugun topshiriq yuklangan-yuklanmaganligini tekshirish
+        // Davomat va topshiriq holatini tekshirish
         try {
-          const logRes = await api.get('/attendance/today-log');
+          const [todayRes, logRes] = await Promise.all([
+            api.get('/attendance/today'),
+            api.get('/attendance/today-log')
+          ]);
+
+          const att = todayRes.data.data;
+          if (att) {
+            setHasCheckedIn(!!att.check_in);
+            setHasCheckedOut(!!att.check_out);
+            
+            // Agar allaqachon kelgan bo'lsa, avtomatik "Ketdim"ga o'tkazish
+            if (att.check_in && !att.check_out) {
+              setAttendanceType('departure');
+            }
+          }
+
           const logs = logRes.data.data || [];
           setHasSubmittedTask(logs.length > 0);
-        } catch {
-          setHasSubmittedTask(false);
+        } catch (e) {
+          console.error("Statuslarni tekshirishda xato:", e);
         }
 
       } catch (error: any) {
@@ -334,7 +353,21 @@ const Attendance = () => {
           type: attendanceType
         });
         
-        const typeLabel = attendanceType === 'arrival' ? "Keldi" : "Ketdi";
+        // State'larni yangilash (darhol disable bo'lishi uchun)
+        if (attendanceType === 'arrival') {
+          setHasCheckedIn(true);
+          setAttendanceType('departure'); // Avtomatik keyingi bosqichga o'tish
+          
+          // Agar topshiriq yo'q bo'lsa, kamerani o'chirish (bloklash uchun)
+          if (!hasSubmittedTask) {
+            stopVideo();
+          }
+        } else {
+          setHasCheckedOut(true);
+          stopVideo();
+        }
+
+        const typeLabel = attendanceType === 'arrival' ? "Keldim" : "Ketdim";
         setStatus({ type: 'success', message: `${student.name} - ${typeLabel} qayd etildi!` });
         setLastCheckIn({ id: studentId, time: Date.now() });
 
@@ -423,18 +456,26 @@ const Attendance = () => {
         <div className="flex flex-col items-end gap-2">
           <div className="flex bg-gray-100 p-1 rounded-2xl w-full md:w-auto">
             <button
-              onClick={() => { setAttendanceType('arrival'); setDepartureBlocked(false); }}
+              onClick={() => { 
+                if (userRole === 'student' && hasCheckedIn) return;
+                setAttendanceType('arrival'); 
+                setDepartureBlocked(false); 
+              }}
+              disabled={userRole === 'student' && hasCheckedIn}
               className={`flex-1 md:flex-initial px-6 py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
                 attendanceType === 'arrival' 
                 ? 'bg-white text-indigo-600 shadow-md scale-105' 
+                : userRole === 'student' && hasCheckedIn
+                ? 'text-gray-300 cursor-not-allowed opacity-60'
                 : 'text-gray-500 hover:text-gray-700'
               }`}
             >
               <div className={`w-2 h-2 rounded-full ${attendanceType === 'arrival' ? 'bg-indigo-600 animate-pulse' : 'bg-gray-400'}`}></div>
-              Keldim
+              Keldim {userRole === 'student' && hasCheckedIn && '✓'}
             </button>
             <button
               onClick={() => {
+                if (userRole === 'student' && hasCheckedOut) return;
                 if (!hasSubmittedTask) {
                   setDepartureBlocked(true);
                   return;
@@ -442,16 +483,17 @@ const Attendance = () => {
                 setDepartureBlocked(false);
                 setAttendanceType('departure');
               }}
+              disabled={userRole === 'student' && hasCheckedOut}
               className={`flex-1 md:flex-initial px-6 py-3 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
                 attendanceType === 'departure' 
                 ? 'bg-white text-orange-600 shadow-md scale-105' 
-                : !hasSubmittedTask
-                ? 'text-gray-300 cursor-not-allowed'
+                : (userRole === 'student' && hasCheckedOut) || !hasSubmittedTask
+                ? 'text-gray-300 cursor-not-allowed opacity-60'
                 : 'text-gray-500 hover:text-gray-700'
               }`}
             >
               <div className={`w-2 h-2 rounded-full ${attendanceType === 'departure' ? 'bg-orange-600 animate-pulse' : 'bg-gray-400'}`}></div>
-              Ketdim
+              Ketdim {userRole === 'student' && hasCheckedOut && '✓'}
             </button>
           </div>
           {departureBlocked && (
@@ -467,6 +509,22 @@ const Attendance = () => {
         </div>
       </div>
 
+      {userRole === 'student' && hasCheckedIn && !hasCheckedOut && !hasSubmittedTask && (
+        <div className="mb-6 animate-in slide-in-from-top-4 duration-500">
+          <div className="bg-orange-50 border-2 border-orange-100 p-4 rounded-2xl flex items-center gap-4 shadow-sm">
+            <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-xl flex items-center justify-center shrink-0">
+              <AlertCircle size={28} />
+            </div>
+            <div>
+              <p className="font-bold text-orange-900 leading-tight">Topshiriq yuklanishi kutilmoqda!</p>
+              <p className="text-sm text-orange-700 opacity-80 mt-1">
+                Davomatdan o'tdingiz. Ketishdan oldin kamida bitta topshiriq yuklash shart.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 flex flex-col items-center space-y-6">
           <div className="relative w-full max-w-xs aspect-square bg-black rounded-[2.5rem] overflow-hidden shadow-2xl border-10 border-white ring-1 ring-gray-200">
@@ -480,17 +538,31 @@ const Attendance = () => {
 
             {!isCameraStarted && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900 group">
-                <div className="w-24 h-24 bg-white/10 rounded-full flex items-center justify-center mb-6 border border-white/20 group-hover:scale-110 transition-transform">
-                  <Camera size={40} className="text-white/40" />
-                </div>
-                <button
-                  onClick={startVideo}
-                  className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold shadow-xl transition-all active:scale-95 flex items-center gap-2"
-                >
-                  <Camera size={20} />
-                  Kamerani yoqish
-                </button>
-                <p className="mt-4 text-white/40 text-xs font-medium uppercase tracking-widest">Tayyor bo'lsangiz bosing</p>
+                {userRole === 'student' && hasCheckedIn && !hasCheckedOut && !hasSubmittedTask ? (
+                  <div className="flex flex-col items-center justify-center p-8 text-center animate-in zoom-in duration-300">
+                    <div className="w-20 h-20 bg-orange-500/20 text-orange-500 rounded-full flex items-center justify-center mb-6 border border-orange-500/30">
+                      <AlertCircle size={32} />
+                    </div>
+                    <p className="text-white font-bold text-lg mb-2 leading-tight">Kamera bloklangan</p>
+                    <p className="text-gray-400 text-xs leading-relaxed max-w-[200px]">
+                      Ketishdan oldin topshiriq yuklashingiz shart!
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="w-24 h-24 bg-white/10 rounded-full flex items-center justify-center mb-6 border border-white/20 group-hover:scale-110 transition-transform">
+                      <Camera size={40} className="text-white/40" />
+                    </div>
+                    <button
+                      onClick={startVideo}
+                      className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold shadow-xl transition-all active:scale-95 flex items-center gap-2"
+                    >
+                      <Camera size={20} />
+                      Kamerani yoqish
+                    </button>
+                    <p className="mt-4 text-white/40 text-xs font-medium uppercase tracking-widest">Tayyor bo'lsangiz bosing</p>
+                  </>
+                )}
               </div>
             )}
             
@@ -532,7 +604,7 @@ const Attendance = () => {
           </div>
           
           <div className="flex items-center gap-6">
-            {isCameraStarted && (
+            {isCameraStarted && !(userRole === 'student' && hasCheckedIn && !hasCheckedOut && !hasSubmittedTask) && (
               <div className="flex items-center gap-4">
                 <button 
                   onClick={() => {
