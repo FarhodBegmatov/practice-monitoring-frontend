@@ -16,7 +16,12 @@ import {
   School,
   Network,
   ChevronRight,
-  Loader2
+  Loader2,
+  Phone,
+  Mail,
+  X,
+  User as UserIcon,
+  Check
 } from 'lucide-react';
 
 interface ActivityLogSummary {
@@ -35,18 +40,30 @@ interface DailyStats {
   activity_logs: ActivityLogSummary[];
 }
 
+interface DailyStatus {
+  date: string;
+  status: 'present' | 'absent';
+  task_status: 'completed' | 'pending';
+}
+
 interface OverallStudentStat {
   id: number;
   name: string;
+  email?: string;
+  phone?: string;
+  avatar_url?: string;
   present_count: number;
   absent_count: number;
   task_count: number;
+  daily_statuses: DailyStatus[];
 }
 
 interface OverallStats {
   overview: {
     total_required_days: number;
     days_passed: number;
+    start_date: string;
+    dates: string[];
     total_group_presents: number;
     total_group_tasks: number;
   };
@@ -74,6 +91,7 @@ const DailyBoard = () => {
     { level: 'faculties', id: null, name: 'Fakultetlar' }
   ]);
   const [drillLoading, setDrillLoading] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<OverallStudentStat | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const queryGroup = searchParams.get('group');
@@ -214,41 +232,38 @@ const DailyBoard = () => {
   // };
 
   const handleDownload = () => {
-    let csvContent = "\uFEFF"; // BOM for UTF-8 Excel support
-    
-    if (activeTab === 'daily') {
-      csvContent += "ID,Talaba,Kirish,Chiqish,Holat,Topshiriq Holati\n";
-      filteredData.forEach(s => {
-        const row = [
-          s.id,
-          `"${s.name}"`,
-          s.check_in || 'Kelmadi',
-          s.check_out || '-',
-          s.status === 'present' ? 'Kelgan' : 'Kelmadi',
-          s.task_status === 'completed' ? 'Topshirilgan' : 'Kutilmoqda'
-        ].join(",");
-        csvContent += row + "\r\n";
-      });
-    } else {
-      csvContent += "ID,Talaba,Topshiriqlar,Kelgan Kunlar,Davomat Foizi\n";
-      filteredOverallData.forEach(s => {
-        const required = overall?.overview.total_required_days || 1;
-        const percentage = Math.round((s.present_count / required) * 100);
-        const row = [
-          s.id,
-          `"${s.name}"`,
-          s.task_count,
-          s.present_count,
-          `${Math.min(percentage, 100)}%`
-        ].join(",");
-        csvContent += row + "\r\n";
-      });
+    if (!selectedGroupId) return;
+    const token = localStorage.getItem('token');
+    if (!token) {
+      alert("Token topilmadi. Iltimos tizimga qayta kiring.");
+      return;
     }
+    const date = new Date().toISOString().split('T')[0];
+    const baseUrl = api.defaults.baseURL?.replace('/api/v1', '') || 'http://localhost:8000';
+    const url = `${baseUrl}/api/v1/attendance/daily/${selectedGroupId}/export?token=${encodeURIComponent(token)}&type=${activeTab}&date=${date}`;
+    
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', '');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
-    const encodedUri = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `statistika_${activeTab}_${new Date().toISOString().split('T')[0]}.csv`);
+  const handleSummaryDownload = () => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      alert("Token topilmadi. Iltimos tizimga qayta kiring.");
+      return;
+    }
+    const exportId = queryGroup ? Number(queryGroup) : 0;
+    const date = new Date().toISOString().split('T')[0];
+    const baseUrl = api.defaults.baseURL?.replace('/api/v1', '') || 'http://localhost:8000';
+    const url = `${baseUrl}/api/v1/attendance/daily/${exportId}/export?token=${encodeURIComponent(token)}&type=summary&date=${date}`;
+    
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', '');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -285,6 +300,106 @@ const DailyBoard = () => {
       console.log("Clipboard or Share error:", err);
       alert("Jadval ma'lumotlari xotiraga nusxalandi! Telegramga yuboring.");
     }
+  };
+
+  const StudentDetailModal = ({ student, onClose }: { student: OverallStudentStat, onClose: () => void }) => {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
+        <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+          <div className="relative h-32 bg-linear-to-r from-blue-600 to-indigo-700">
+            <button 
+              onClick={onClose}
+              className="absolute top-4 right-4 p-2 bg-white/20 hover:bg-white/30 text-white rounded-full transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
+          
+          <div className="px-8 pb-8 -mt-12">
+            <div className="flex items-end gap-6 mb-8">
+              <div className="w-24 h-24 bg-white p-1 rounded-3xl shadow-lg ring-4 ring-white">
+                {student.avatar_url ? (
+                  <img src={student.avatar_url} alt={student.name} className="w-full h-full object-cover rounded-2xl" />
+                ) : (
+                  <div className="w-full h-full bg-indigo-50 text-indigo-600 flex items-center justify-center rounded-2xl">
+                    <UserIcon size={40} />
+                  </div>
+                )}
+              </div>
+              <div className="mb-2">
+                <h2 className="text-2xl font-black text-gray-900 leading-tight">{student.name}</h2>
+                <p className="text-gray-500 font-bold uppercase tracking-widest text-[10px]">ID: #{student.id}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 mb-8">
+              <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <div className="w-10 h-10 bg-white text-blue-600 rounded-xl flex items-center justify-center shadow-sm">
+                  <Phone size={18} />
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Telefon</p>
+                  <p className="font-bold text-gray-900">{student.phone || 'Kiritilmagan'}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <div className="w-10 h-10 bg-white text-indigo-600 rounded-xl flex items-center justify-center shadow-sm">
+                  <Mail size={18} />
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Email</p>
+                  <p className="font-bold text-gray-900 truncate max-w-[150px]">{student.email || 'Kiritilmagan'}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black text-gray-900 uppercase tracking-widest text-xs flex items-center gap-2">
+                  <TrendingUp size={16} className="text-blue-600" />
+                  Statistika
+                </h3>
+              </div>
+              
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-green-50 p-4 rounded-2xl border border-green-100 text-center">
+                  <p className="text-2xl font-black text-green-700">{student.present_count}</p>
+                  <p className="text-[10px] font-bold text-green-600 uppercase tracking-tighter">Kelgan</p>
+                </div>
+                <div className="bg-red-50 p-4 rounded-2xl border border-red-100 text-center">
+                  <p className="text-2xl font-black text-red-700">{student.absent_count}</p>
+                  <p className="text-[10px] font-bold text-red-600 uppercase tracking-tighter">Kelmadi</p>
+                </div>
+                <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100 text-center">
+                  <p className="text-2xl font-black text-indigo-700">{student.task_count}</p>
+                  <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-tighter">Topshiriq</p>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-gray-100">
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">Oxirgi 7 kunlik faoliyat</p>
+                <div className="flex gap-2">
+                  {student.daily_statuses.slice(-7).map((status, i) => (
+                    <div key={i} className="flex-1 group relative">
+                      <div className={`h-12 w-full rounded-xl flex items-center justify-center transition-transform hover:scale-105 ${
+                        status.status === 'present' 
+                        ? (status.task_status === 'completed' ? 'bg-green-100 text-green-600' : 'bg-yellow-100 text-yellow-600') 
+                        : 'bg-gray-100 text-gray-300'
+                      }`}>
+                        {status.status === 'present' ? (status.task_status === 'completed' ? <Check size={20} /> : <UserCheck size={20} />) : <UserMinus size={20} />}
+                      </div>
+                      <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[9px] font-black text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                        {status.date.split('-').slice(1).join('/')}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -485,8 +600,20 @@ const DailyBoard = () => {
                    {drillLevel === 'faculties' ? <School className="text-blue-600" /> : <Network className="text-indigo-600" />}
                    {drillLevel === 'faculties' ? 'Fakultetlar Kesimida' : drillLevel === 'departments' ? 'Kafedralar Kesimida' : 'Guruhlar Kesimida'}
                 </h2>
-                <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">{drillData.length} ta element</div>
-             </div>
+                 <div className="flex items-center gap-3">
+                    <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">{drillData.length} ta element</div>
+                    <div className="w-px h-4 bg-gray-200 mx-1"></div>
+                    <div className="flex items-center gap-1 bg-white border border-gray-100 p-1 rounded-xl">
+                      <button onClick={() => window.print()} className="p-2 text-gray-400 hover:text-blue-600 transition-colors" title="Chop etish">
+                        <Printer size={18}/>
+                      </button>
+                      <div className="w-px h-4 bg-gray-100 mx-1"></div>
+                      <button onClick={handleSummaryDownload} className="p-2 text-gray-400 hover:text-green-600 transition-colors" title="Excelga saqlash">
+                        <Download size={18}/>
+                      </button>
+                    </div>
+                 </div>
+              </div>
 
              <div className="overflow-x-auto">
                {drillLoading ? (
@@ -683,37 +810,78 @@ const DailyBoard = () => {
                 </tbody>
               </table>
             ) : (
-              <table className="w-full text-left border-collapse print:w-full print:border print:border-gray-300">
-                <thead>
-                  <tr className="text-gray-400 text-xs font-bold uppercase tracking-widest border-b border-gray-50 bg-gray-50/10 print:text-black print:bg-white print:border-gray-300">
-                    <th className="px-8 py-5 print:p-2 print:border">Talaba</th>
-                    <th className="px-8 py-5 text-center print:p-2 print:border">Kelgan Kunlar</th>
-                    <th className="px-8 py-5 text-center print:p-2 print:border">Davomat %</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 print:divide-y-0">
-                  {filteredOverallData.map((student) => {
-                    const required = overall?.overview.total_required_days || 1;
-                    const percentage = Math.round((student.present_count / required) * 100);
-                    return (
-                      <tr key={student.id} className="hover:bg-gray-50/50 transition-colors group print:border-b print:border-gray-300">
-                        <td className="px-8 py-6 print:p-2 print:border">
-                          <p className="font-extrabold text-gray-900 leading-none mb-1">{student.name}</p>
-                        </td>
-                        <td className="px-8 py-6 text-center font-black text-indigo-600 print:p-2 print:border">{student.present_count} / {required}</td>
-                        <td className="px-8 py-6 print:p-2 print:border">
-                           <div className="flex flex-col items-center gap-1.5">
-                              <div className="w-full max-w-[100px] bg-gray-100 rounded-full h-1.5 print:hidden">
-                                <div className="h-1.5 bg-blue-500 rounded-full" style={{width: `${percentage}%`}}></div>
+              <div className="overflow-x-auto print:overflow-visible">
+                <table className="w-full text-left border-collapse min-w-[800px]">
+                  <thead className="sticky top-0 z-10 bg-white">
+                    <tr className="text-gray-400 text-[10px] font-bold uppercase tracking-widest border-b border-gray-50 bg-gray-50/10">
+                      <th className="px-8 py-5 sticky left-0 bg-white z-20 min-w-[200px] border-r border-gray-50/50 shadow-[2px_0_5px_rgba(0,0,0,0.02)]">Talaba / Tel</th>
+                      <th className="px-4 py-5 text-center min-w-[100px]">Jami Davomat</th>
+                      {overall?.overview.dates.map(date => (
+                        <th key={date} className="px-2 py-5 text-center min-w-[45px]">
+                          <div className="flex flex-col items-center">
+                            <span className="text-[9px] opacity-60 font-medium">{date.split('-')[1]}</span>
+                            <span className="text-xs font-black text-gray-600">{date.split('-')[2]}</span>
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {filteredOverallData.map((student) => {
+                      const required = overall?.overview.total_required_days || 1;
+                      const percentage = Math.round((student.present_count / required) * 100);
+                      
+                      return (
+                        <tr key={student.id} className="hover:bg-gray-50/50 transition-colors group">
+                          <td className="px-8 py-4 sticky left-0 bg-white/95 backdrop-blur-md group-hover:bg-blue-50/50 transition-colors z-10 border-r border-gray-50/50 shadow-[2px_0_5px_rgba(0,0,0,0.02)]">
+                            <div 
+                              className="flex items-center gap-3 cursor-pointer group/name"
+                              onClick={() => setSelectedStudent(student)}
+                            >
+                              <div className="w-9 h-9 bg-linear-to-br from-indigo-50 to-blue-50 text-blue-600 rounded-xl flex items-center justify-center font-bold text-sm shadow-xs transition-transform group-hover/name:scale-110">
+                                {student.name.charAt(0)}
                               </div>
-                              <span className="text-[11px] font-black text-gray-500">{percentage}%</span>
-                           </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                              <div>
+                                <p className="font-extrabold text-gray-900 leading-none mb-1 group-hover/name:text-blue-600 transition-colors">{student.name}</p>
+                                <p className="text-[10px] text-gray-400 font-bold flex items-center gap-1">
+                                  <Phone size={10} /> {student.phone || '-- --- -- --'}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 text-center">
+                             <div className="inline-flex flex-col items-center">
+                               <span className="text-xs font-black text-indigo-600">{student.present_count} / {overall?.overview.total_required_days}</span>
+                               <span className="text-[9px] font-bold text-gray-400 uppercase tracking-tighter">{percentage}%</span>
+                             </div>
+                          </td>
+                          {student.daily_statuses.map((day, idx) => (
+                            <td key={idx} className="px-1 py-4 text-center">
+                              <div className="flex items-center justify-center">
+                                {day.status === 'present' ? (
+                                  day.task_status === 'completed' ? (
+                                    <div className="w-7 h-7 bg-green-50 text-green-600 rounded-lg flex items-center justify-center shadow-xs border border-green-100" title={`${day.date}: Keldi va Topshiriq bajarildi`}>
+                                      <Check size={14} strokeWidth={4} />
+                                    </div>
+                                  ) : (
+                                    <div className="w-7 h-7 bg-yellow-50 text-yellow-600 rounded-lg flex items-center justify-center shadow-xs border border-yellow-100" title={`${day.date}: Keldi, lekin topshiriq yo'q`}>
+                                      <UserCheck size={14} strokeWidth={4} />
+                                    </div>
+                                  )
+                                ) : (
+                                  <div className="w-7 h-7 bg-red-50/30 text-red-200 rounded-lg flex items-center justify-center border border-dashed border-red-100" title={`${day.date}: Kelmadi`}>
+                                    <X size={14} />
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          ))}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
             {((activeTab === 'daily' && filteredData.length === 0) || (activeTab === 'overall' && filteredOverallData.length === 0)) && (
               <div className="flex flex-col items-center justify-center p-20 opacity-30">
@@ -723,6 +891,13 @@ const DailyBoard = () => {
             )}
           </div>
         </div>
+      )}
+
+      {selectedStudent && (
+        <StudentDetailModal 
+          student={selectedStudent} 
+          onClose={() => setSelectedStudent(null)} 
+        />
       )}
     </div>
   );

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../api/axios';
 import { 
     Users, School, Network, GraduationCap, Loader2, 
-    ChevronRight, PieChart, Activity
+    ChevronRight, PieChart, Activity, Download, Printer
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -24,6 +24,19 @@ const AuditorStats = () => {
     const [staffGroups, setStaffGroups] = useState<any[]>([]);
     const [staffGroupsLoading, setStaffGroupsLoading] = useState(false);
     const [selectedStaffName, setSelectedStaffName] = useState('');
+
+    const handleDownload = () => {
+        const token = localStorage.getItem('token');
+        if (!token) {
+            alert("Token topilmadi. Iltimos tizimga qayta kiring.");
+            return;
+        }
+        const date = new Date().toISOString().split('T')[0];
+        const baseUrl = 'http://localhost:8000/api/v1';
+        // Auditor summary exporti (groupId=0 butun tashkilot uchun)
+        const url = `${baseUrl}/attendance/daily/0/export?token=${encodeURIComponent(token)}&type=summary&date=${date}`;
+        window.location.href = url;
+    };
 
     useEffect(() => {
         fetchData();
@@ -77,14 +90,28 @@ const AuditorStats = () => {
     return (
         <div className="space-y-10 max-w-full mx-auto pb-20">
             {/* Page Header */}
-            <div className="flex flex-col gap-2">
-                <h1 className="text-3xl font-extrabold text-gray-900 flex items-center gap-3">
-                    <div className="bg-indigo-100 p-2 rounded-2xl text-indigo-600">
-                        <Activity size={32} />
-                    </div>
-                    Tashkilot Auditi va Monitoring
-                </h1>
-                <p className="text-gray-500 font-medium">Barcha fakultetlar, kafedralar va xodimlar faoliyati statistikasi</p>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                <div className="flex flex-col gap-2">
+                    <h1 className="text-3xl font-extrabold text-gray-900 flex items-center gap-3">
+                        <div className="bg-indigo-100 p-2 rounded-2xl text-indigo-600">
+                            <Activity size={32} />
+                        </div>
+                        Tashkilot Auditi va Monitoring
+                    </h1>
+                    <p className="text-gray-500 font-medium">Barcha fakultetlar, kafedralar va xodimlar faoliyati statistikasi</p>
+                </div>
+
+                <div className="flex items-center gap-2 bg-white border border-gray-100 p-2 rounded-2xl shadow-sm">
+                    <button onClick={() => window.print()} className="flex items-center gap-2 px-4 py-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all font-bold">
+                        <Printer size={20} />
+                        <span>Chop etish</span>
+                    </button>
+                    <div className="w-px h-6 bg-gray-100 mx-1"></div>
+                    <button onClick={handleDownload} className="flex items-center gap-2 px-4 py-2 text-gray-500 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all font-bold">
+                        <Download size={20} />
+                        <span>Excelga saqlash</span>
+                    </button>
+                </div>
             </div>
 
             {/* OVERVIEW CARDS */}

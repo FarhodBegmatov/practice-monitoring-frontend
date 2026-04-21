@@ -9,7 +9,9 @@ import {
   Loader2, 
   ChevronRight,
   TrendingUp,
-  UserCheck
+  UserCheck,
+  Download,
+  Printer
 } from 'lucide-react';
 
 type Level = 'organizations' | 'faculties' | 'departments' | 'groups';
@@ -27,6 +29,36 @@ const SuperAdminStats = () => {
     const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([
         { level: 'organizations', id: null, name: 'Tashkilotlar' }
     ]);
+
+    const handleDownload = () => {
+        const token = localStorage.getItem('token');
+        if (!token) {
+            alert("Token topilmadi. Iltimos tizimga qayta kiring.");
+            return;
+        }
+        
+        const date = new Date().toISOString().split('T')[0];
+        const baseUrl = 'http://localhost:8000/api/v1';
+        
+        // Superadmin uchun export:
+        // Agar level organizations bo'lsa, xozircha gData[0] yoki h.k.ni ishlatish mumkin emas, 
+        // shuning uchun groupId=0 va type=summary ni butun tizim uchun ishlatamiz (backendda o'zgartirdik)
+        
+        let url = '';
+        if (level === 'organizations') {
+            // Butun tizim tashkilotlari (Hozircha DailyBoardController g.id=0 ni o'z org'iga cheklagan, 
+            // lekin Superadmin uchun buni API stats bilan bog'lash kerak bo'ladi)
+            url = `${baseUrl}/attendance/daily/0/export?token=${encodeURIComponent(token)}&type=summary&date=${date}`;
+        } else {
+            // Tanlangan tashkilot/fakultet/kafedra uchun
+            const org = breadcrumbs.find(b => b.level === 'organizations');
+            const targetId = breadcrumbs[breadcrumbs.length - 1].id || 0;
+            const orgParam = org?.id ? `&organization_id=${org.id}` : '';
+            url = `${baseUrl}/attendance/daily/${targetId}/export?token=${encodeURIComponent(token)}&type=summary&date=${date}${orgParam}`;
+        }
+
+        window.location.href = url;
+    };
 
     useEffect(() => {
         fetchData();
@@ -127,9 +159,16 @@ const SuperAdminStats = () => {
                    </nav>
                 </div>
 
-                <div className="bg-white px-4 py-2 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3">
-                    <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-                    <span className="text-sm font-bold text-gray-600">Jonli Statistika</span>
+                <div className="flex items-center gap-2 bg-white border border-gray-100 p-2 rounded-2xl shadow-sm">
+                    <button onClick={() => window.print()} className="flex items-center gap-2 px-4 py-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all font-bold">
+                        <Printer size={20} />
+                        <span>Chop etish</span>
+                    </button>
+                    <div className="w-px h-6 bg-gray-100 mx-1"></div>
+                    <button onClick={handleDownload} className="flex items-center gap-2 px-4 py-2 text-gray-500 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all font-bold">
+                        <Download size={20} />
+                        <span>Excelga saqlash</span>
+                    </button>
                 </div>
             </div>
 
