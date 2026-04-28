@@ -80,13 +80,25 @@ const Attendance = () => {
 
         let sWithFace: Student[] = [];
 
+        const parseDescriptor = (desc: any) => {
+            if (typeof desc === 'string') {
+                try {
+                    return JSON.parse(desc);
+                } catch (e) {
+                    console.error("Critical: Face descriptor parse error. Raw data:", desc);
+                    return [];
+                }
+            }
+            return desc;
+        };
+
         if (role === 'student') {
             // Agar talaba bo'lsa, faqat o'zini ro'yxatga oladi
             if (meData.face_descriptor) {
                 sWithFace = [meData];
                 setStudents(sWithFace);
                 
-                const descriptor = new Float32Array(JSON.parse(meData.face_descriptor));
+                const descriptor = new Float32Array(parseDescriptor(meData.face_descriptor));
                 const labeledDescriptors = [new faceapi.LabeledFaceDescriptors(meData.id.toString(), [descriptor])];
                 setFaceMatcher(new faceapi.FaceMatcher(labeledDescriptors, 0.6));
             } else {
@@ -105,7 +117,7 @@ const Attendance = () => {
 
             if (sWithFace.length > 0) {
               const labeledDescriptors = sWithFace.map((s: Student) => {
-                const descriptor = new Float32Array(JSON.parse(s.face_descriptor!));
+                const descriptor = new Float32Array(parseDescriptor(s.face_descriptor));
                 return new faceapi.LabeledFaceDescriptors(s.id.toString(), [descriptor]);
               });
               setFaceMatcher(new faceapi.FaceMatcher(labeledDescriptors, 0.6));

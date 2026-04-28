@@ -27,4 +27,20 @@ api.interceptors.response.use(
     }
 );
 
+export const getStaticUrl = (path: string | null) => {
+    if (!path) return '';
+    if (path.startsWith('http')) {
+        // HTTPS saytda HTTP rasm yuklashni oldini olish (Mixed Content fix)
+        if (window.location.protocol === 'https:' && path.startsWith('http:')) {
+            return path.replace('http:', 'https:');
+        }
+        return path;
+    }
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    // Backend baseURL'dan domain qismini ajratib olamiz
+    const baseUrl = api.defaults.baseURL || 'http://localhost:8000/api/v1';
+    const domain = baseUrl.split('/api/v1')[0];
+    return `${domain}${cleanPath}`;
+};
+
 export default api;

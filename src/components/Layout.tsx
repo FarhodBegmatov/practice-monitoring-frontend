@@ -1,6 +1,6 @@
 import { Link, useNavigate, Outlet } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import api from '../api/axios';
+import api, { getStaticUrl } from '../api/axios';
 import { 
   LayoutDashboard, 
   Users, 
@@ -68,12 +68,7 @@ const Layout = () => {
     };
   }, []);
 
-  const getFullUrl = (path: string | null) => {
-    if (!path) return '';
-    if (path.startsWith('http')) return path;
-    const cleanPath = path.startsWith('/') ? path : `/${path}`;
-    return `http://localhost:8000${cleanPath}`;
-  };
+
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -161,7 +156,7 @@ const Layout = () => {
               </div>
               <div className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold shadow-lg ring-4 ring-indigo-50 transition-all group-hover:scale-110 active:scale-95 overflow-hidden">
                 {user?.avatar_url ? (
-                  <img src={getFullUrl(user.avatar_url)} alt="Avatar" className="w-full h-full object-cover" />
+                  <img src={getStaticUrl(user.avatar_url)} alt="Avatar" className="w-full h-full object-cover" />
                 ) : (
                   user?.name?.charAt(0) || 'U'
                 )}
