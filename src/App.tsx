@@ -14,6 +14,7 @@ const Structure = lazy(() => import('./pages/Structure'));
 const AuditorStats = lazy(() => import('./pages/AuditorStats'));
 const Staff = lazy(() => import('./pages/Staff'));
 const SuperAdminStats = lazy(() => import('./pages/SuperAdminStats'));
+const Notifications = lazy(() => import('./pages/Notifications'));
 
 // Loading component
 const PageLoader = () => (
@@ -45,6 +46,7 @@ function App() {
             <Route path="/structure" element={<Structure />} />
             <Route path="/auditor-stats" element={<AuditorStats />} />
             <Route path="/staff" element={<Staff />} />
+            <Route path="/notifications" element={<Notifications />} />
           </Route>
 
 

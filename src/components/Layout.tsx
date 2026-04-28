@@ -12,7 +12,8 @@ import {
   Building2,
   Network,
   UserCheck,
-  BarChart3
+  BarChart3,
+  Bell
 } from 'lucide-react';
 
 interface User {
@@ -27,6 +28,7 @@ const Layout = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -39,7 +41,31 @@ const Layout = () => {
         setLoading(false);
       }
     };
+
+    const fetchNotifications = async () => {
+      try {
+        const res = await api.get('/notifications/list');
+        // Laravel Database Notifications mantiqi bo'yicha (paginated response)
+        const nData = res.data.data?.data || [];
+        const unread = nData.filter((n: any) => !n.read_at).length;
+        setUnreadCount(unread);
+      } catch (error) {
+        console.error("Notifications fetch error:", error);
+      }
+    };
+
     fetchUser();
+    fetchNotifications();
+    
+    // Boshqa sahifalardan (masalan, Notifications.tsx) yangilash xabari kelsa
+    window.addEventListener('notifications-updated', fetchNotifications);
+    
+    // Har 2 minutda tekshirib turamiz
+    const interval = setInterval(fetchNotifications, 120000);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications-updated', fetchNotifications);
+    };
   }, []);
 
   const getFullUrl = (path: string | null) => {
@@ -117,20 +143,31 @@ const Layout = () => {
             {user?.name}
           </div>
           
-          <Link to="/profile" className="flex items-center gap-3 group">
-            <div className="text-right hidden md:block">
-              <div className="text-[10px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md uppercase font-black tracking-widest inline-block">
-                  {user?.role}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold shadow-lg ring-4 ring-indigo-50 transition-all group-hover:scale-110 active:scale-95 overflow-hidden">
-              {user?.avatar_url ? (
-                <img src={getFullUrl(user.avatar_url)} alt="Avatar" className="w-full h-full object-cover" />
-              ) : (
-                user?.name?.charAt(0) || 'U'
+          <div className="flex items-center gap-5">
+            <Link to="/notifications" className="relative p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all active:scale-95">
+              <Bell size={22} strokeWidth={2.5} />
+              {unreadCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-5 h-5 bg-red-500 text-white text-[10px] font-black flex items-center justify-center rounded-full border-2 border-white shadow-sm ring-2 ring-red-100">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
               )}
-            </div>
-          </Link>
+            </Link>
+
+            <Link to="/profile" className="flex items-center gap-3 group">
+              <div className="text-right hidden md:block">
+                <div className="text-[10px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md uppercase font-black tracking-widest inline-block">
+                    {user?.role}
+                </div>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold shadow-lg ring-4 ring-indigo-50 transition-all group-hover:scale-110 active:scale-95 overflow-hidden">
+                {user?.avatar_url ? (
+                  <img src={getFullUrl(user.avatar_url)} alt="Avatar" className="w-full h-full object-cover" />
+                ) : (
+                  user?.name?.charAt(0) || 'U'
+                )}
+              </div>
+            </Link>
+          </div>
         </header>
 
         <main className="flex-1 overflow-y-auto p-8 print:p-0 print:overflow-visible">

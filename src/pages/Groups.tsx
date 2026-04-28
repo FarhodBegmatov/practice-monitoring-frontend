@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
-import { Plus, Edit, Trash2, X, Loader2, MapPin, Hash, Target } from 'lucide-react';
+import { Plus, Edit, Trash2, X, Loader2, MapPin, Hash, Target, Calendar } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -23,6 +23,12 @@ interface Group {
   total_days: number;
   faculty_id: number;
   department_id: number;
+  students_count?: number;
+  attendance_percentage?: number;
+  start_date?: string;
+  end_date?: string;
+  start_time?: string;
+  end_time?: string;
 }
 
 const LocationPicker = ({ lat, lng, onPick }: { lat: number, lng: number, onPick: (lat: number, lng: number) => void }) => {
@@ -54,7 +60,11 @@ const Groups = () => {
     lat: 41.2995,
     lng: 69.2401,
     radius: 100,
-    total_days: 30
+    total_days: 30,
+    start_date: '',
+    end_date: '',
+    start_time: '09:00',
+    end_time: '18:00'
   });
 
   const [valErrors, setValErrors] = useState<any>({});
@@ -100,7 +110,11 @@ const Groups = () => {
       lat: group.location?.latitude || 41.2995,
       lng: group.location?.longitude || 69.2401,
       radius: group.location?.radius || 100,
-      total_days: group.total_days || 30
+      total_days: group.total_days || 30,
+      start_date: group.start_date || '',
+      end_date: group.end_date || '',
+      start_time: group.start_time || '09:00',
+      end_time: group.end_time || '18:00'
     });
     setIsModalOpen(true);
   };
@@ -108,7 +122,11 @@ const Groups = () => {
   const closeModal = () => {
     setIsModalOpen(false);
     setSelectedId(null);
-    setFormData({ name: '', faculty_id: '', department_id: '', supervisor_id: '', lat: 41.2995, lng: 69.2401, radius: 100, total_days: 30 });
+    setFormData({ 
+      name: '', faculty_id: '', department_id: '', supervisor_id: '', 
+      lat: 41.2995, lng: 69.2401, radius: 100, total_days: 30,
+      start_date: '', end_date: '', start_time: '09:00', end_time: '18:00'
+    });
     setValErrors({});
   };
 
@@ -184,7 +202,9 @@ const Groups = () => {
             <tr>
               <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Guruh nomi</th>
               <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-center">Joylashuv</th>
+              <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-center">Muddati</th>
               <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-center">Davomiyligi</th>
+              <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-center">Talabalar / Davomat</th>
               <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase text-right">Amallar</th>
             </tr>
           </thead>
@@ -209,10 +229,33 @@ const Groups = () => {
                     </div>
                   </td>
                   <td className="px-6 py-4">
+                    <div className="flex flex-col items-center justify-center text-xs text-gray-600">
+                      <div className="flex items-center gap-1">
+                        <Calendar size={12} className="text-blue-500" />
+                        <span>{group.start_date || 'Noma\'lum'}</span>
+                      </div>
+                      <div className="w-px h-2 bg-gray-300 my-0.5"></div>
+                      <div className="flex items-center gap-1">
+                        <Calendar size={12} className="text-red-400" />
+                        <span>{group.end_date || 'Noma\'lum'}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4">
                     <div className="flex justify-center">
                       <span className="text-sm font-bold text-indigo-600 bg-indigo-50 py-1 px-3 rounded-lg border border-indigo-100 shadow-sm">
                         {group.total_days} kun
                       </span>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="flex flex-col items-center justify-center">
+                       <span className="text-sm font-extrabold text-gray-800">{group.students_count ?? 0} ta</span>
+                       <span className={`text-xs font-bold mt-1 ${
+                          (group.attendance_percentage ?? 0) >= 80 ? 'text-green-500' :
+                          (group.attendance_percentage ?? 0) >= 50 ? 'text-orange-500' :
+                          'text-red-500'
+                       }`}>{group.attendance_percentage ?? 0}%</span>
                     </div>
                   </td>
                     <td className="px-6 py-4 text-right space-x-2">
@@ -228,7 +271,7 @@ const Groups = () => {
             ) : (
               // "Ma'lumot mavjud emas" holati
               <tr>
-                <td colSpan={4} className="py-20 text-center">
+                <td colSpan={5} className="py-20 text-center">
                   <div className="flex flex-col items-center text-gray-400">
                     <div className="bg-gray-50 p-4 rounded-full mb-4"><MapPin size={40} /></div>
                     <p className="text-lg font-medium">Ma'lumot mavjud emas</p>
@@ -373,6 +416,35 @@ const Groups = () => {
                     value={formData.total_days}
                     onChange={e => setFormData({...formData, total_days: parseInt(e.target.value)})}
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-1.5">
+                    <Calendar size={12} /> Boshlanish sanasi
+                  </label>
+                  <input 
+                    type="date"
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.start_date ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.start_date}
+                    onChange={e => setFormData({...formData, start_date: e.target.value})}
+                  />
+                  {valErrors.start_date && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.start_date[0]}</p>}
+                </div>
+                <div>
+                  <label className="text-xs font-black text-gray-400 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-1.5">
+                    <Calendar size={12} /> Tugash sanasi
+                  </label>
+                  <input 
+                    type="date"
+                    required
+                    className={`w-full p-3 bg-gray-50 border rounded-2xl focus:ring-4 focus:ring-blue-100 outline-none transition-all ${valErrors.end_date ? 'border-red-500' : 'border-gray-200'}`}
+                    value={formData.end_date}
+                    onChange={e => setFormData({...formData, end_date: e.target.value})}
+                  />
+                  {valErrors.end_date && <p className="text-red-500 text-xs mt-1 font-bold">{valErrors.end_date[0]}</p>}
                 </div>
               </div>
 

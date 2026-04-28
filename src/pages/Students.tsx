@@ -77,6 +77,16 @@ const Students = () => {
     setShowPassword(false);
   };
 
+  const handleAdd = () => {
+    setSelectedId(null);
+    setFormData({ 
+      name: '', email: '', phone: '', password: '', 
+      group_id: '', role: 'student', face_descriptor: '' 
+    });
+    setValErrors({});
+    setIsModalOpen(true);
+  };
+
   const handleEdit = (student: Student) => {
     setSelectedId(student.id);
     setFormData({
@@ -143,7 +153,7 @@ const Students = () => {
           <p className="text-gray-500 mt-1">Barcha talabalar ro'yxati va ularni boshqarish</p>
         </div>
         <button 
-          onClick={() => setIsModalOpen(true)} 
+          onClick={handleAdd} 
           className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-blue-200 active:scale-95 font-semibold"
         >
           <Plus size={20} /> <span>Yangi talaba</span>

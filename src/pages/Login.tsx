@@ -37,14 +37,16 @@ const Login = () => {
         <div className="min-h-screen flex items-center justify-center bg-gray-100">
             <div className="max-w-md w-full p-8 bg-white rounded-2xl shadow-xl">
                 <h2 className="text-3xl font-bold text-center text-gray-800 mb-8">Practice System</h2>
-                <form onSubmit={handleLogin} className="space-y-5">
+                <form onSubmit={handleLogin} className="space-y-5" autoComplete="off">
                     <div>
                         <label className="block text-sm font-semibold text-gray-600">Email</label>
                         <input 
                             type="email" 
                             className="mt-1 block w-full p-3 border border-gray-300 rounded-lg outline-none focus:border-blue-500"
+                            value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="admin@example.com"
+                            autoComplete="new-password"
                         />
                         {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email[0]}</p>}
                     </div>
@@ -54,8 +56,10 @@ const Login = () => {
                             <input 
                                 type={showPassword ? "text" : "password"}
                                 className="mt-1 block w-full p-3 pr-10 border border-gray-300 rounded-lg outline-none focus:border-blue-500"
+                                value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 placeholder="••••••••"
+                                autoComplete="new-password"
                             />
                             <button
                                 type="button"
