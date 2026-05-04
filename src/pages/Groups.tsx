@@ -210,7 +210,7 @@ const Groups = () => {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={4} className="py-20 text-center"><Loader2 className="animate-spin inline text-blue-600" /></td></tr>
+              <tr><td colSpan={6} className="py-20 text-center"><Loader2 className="animate-spin inline text-blue-600" /></td></tr>
             ) : filteredGroups.length > 0 ? (
               filteredGroups.map((group) => (
                 <tr key={group.id} className="border-b hover:bg-gray-50 transition-colors">
@@ -271,7 +271,7 @@ const Groups = () => {
             ) : (
               // "Ma'lumot mavjud emas" holati
               <tr>
-                <td colSpan={5} className="py-20 text-center">
+                <td colSpan={6} className="py-20 text-center">
                   <div className="flex flex-col items-center text-gray-400">
                     <div className="bg-gray-50 p-4 rounded-full mb-4"><MapPin size={40} /></div>
                     <p className="text-lg font-medium">Ma'lumot mavjud emas</p>
